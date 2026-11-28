@@ -25,7 +25,7 @@ jobs:
       - name: Run interface tests
         run: |
           node --check app/src/main/assets/app.js
-          node tests/specimen-test.js
+          node tests/interface-test.js
       - run: gradle :app:assembleDebug --no-daemon
       - name: Verify and package
         env:
