@@ -1,4 +1,4 @@
-name: Veilradio Hermetic Android 1.07
+name: Veilradio Hermetic Android 1.08
 on:
   push:
     branches: [veilradio-hermetic]
@@ -38,19 +38,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           mkdir -p output previous
-          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.07.apk
+          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.08.apk
           SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.07.apk
+          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.08.apk
           echo "Building side-by-side edition to preserve existing app and data."
           gradle :app:assembleDebug -PparallelInstall --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.07-side-by-side.apk
-          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.07-side-by-side.apk
+          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.08-side-by-side.apk
+          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.08-side-by-side.apk
           for f in output/*.apk; do
             "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$f" | sed -n '1,12p'
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: Veilradio-Hermetic-1.07
+          name: Veilradio-Hermetic-1.08
           path: output/*.apk
       - name: Publish refined Hermetic APK
         if: github.ref == 'refs/heads/veilradio-hermetic'
@@ -58,6 +58,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if ! gh release view veilradio-hermetic-1.07 >/dev/null 2>&1; then
-            gh release create veilradio-hermetic-1.07 output/*.apk --target "$GITHUB_SHA" --title "Veilradio Hermetic 1.07 — suspended print" --notes "Fixed full-width accession barcodes and animated digit decoding; suspended organza with readable surface-printed type; automatic primary import from Download/veilplayer with a one-time Android audio permission and a manual folder fallback. Side-by-side edition preserves the previous app and its data; playlists do not migrate automatically. Device QA pending." --prerelease --latest=false
+          if ! gh release view veilradio-hermetic-1.08 >/dev/null 2>&1; then
+            gh release create veilradio-hermetic-1.08 output/*.apk --target "$GITHUB_SHA" --title "Veilradio Hermetic 1.08 — ether transmission" --notes "Live transmission standby and connected-to-ether status; custom unclipped range halos; deep teal and warm amber Tube Label repeat lamp. Side-by-side edition preserves the previous app and its data; playlists do not migrate automatically. Device QA pending." --prerelease --latest=false
           fi

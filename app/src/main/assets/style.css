@@ -375,3 +375,52 @@ h1,h2,.preview-heading,.song-kicker,.eyebrow{color:var(--heading-color,var(--ink
 #shell[data-theme=botanical] #artist{color:var(--artist-color,#352c40)}
 /* Canvas projection is the optional special treatment; its viewport-mapped emitters require a still surface. */
 #shell[data-theme=botanical][data-title-type=projection] .song{animation:none;transform:none;will-change:auto}
+
+/* 1.08 / ether status / a restrained transmission register. */
+#shell .song-kicker #labelName{
+ display:block;flex:1 1 0;min-width:0;font-family:var(--heading-font);
+ font-size:clamp(8px,2.35vw,10.5px);font-weight:normal;letter-spacing:.04em;
+ line-height:1.3;text-transform:uppercase;white-space:normal;overflow-wrap:normal;
+}
+#shell .song-kicker #accession{flex:0 0 auto;white-space:nowrap}
+#shell[data-theme=terminal] .song-kicker #labelName{font-family:var(--heading-font);text-transform:lowercase}
+#shell[data-theme=terminal] .song-kicker .console-name{display:none}
+
+/* A fully authored optical dial. The transparent native slider provides its accessible
+   touch/keyboard semantics. The glow lives inside a padded, unclipped visual surface. */
+#settingsPane .setting .range-row{
+ display:grid;grid-template-columns:minmax(0,1fr) 4.5ch minmax(108px,46%);gap:8px;
+ align-items:center;padding:8px 0;min-height:52px;
+ font-size:clamp(12px,3.65vw,15px);
+}
+.range-row .range-name{min-width:0;overflow-wrap:normal;line-height:1.25}
+.range-row .range-value{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.range-control{display:block;position:relative;height:42px;width:100%;min-width:0;isolation:isolate;overflow:visible;--range-fill:0%}
+.range-visual{position:absolute;inset:0 18px;pointer-events:none}
+.range-track{position:absolute;left:0;right:0;top:50%;height:3px;transform:translateY(-50%);border-radius:3px;background:var(--slider-rest)}
+.range-track::before{content:'';position:absolute;left:0;top:0;width:var(--range-fill);height:100%;border-radius:3px;background:var(--selection-light);box-shadow:0 0 5px var(--selection-halo)}
+.range-thumb{position:absolute;left:var(--range-fill);top:50%;width:36px;height:36px;transform:translate(-50%,-50%);background:radial-gradient(circle,var(--selection-light) 0%,var(--selection-halo) 24%,transparent 68%);border-radius:50%}
+.range-thumb::after{content:'';position:absolute;left:50%;top:50%;width:13px;height:13px;transform:translate(-50%,-50%);background:var(--selection-light);border-radius:50%;box-shadow:0 0 4px var(--selection-light)}
+#settingsPane .range-control input[type=range]{
+ position:absolute;inset:0 11px;width:calc(100% - 22px);height:100%;
+ opacity:0;margin:0;padding:0;z-index:1;cursor:pointer;touch-action:pan-y;
+}
+#settingsPane .range-control input[type=range]::-webkit-slider-thumb{width:14px;height:14px;box-shadow:none}
+#settingsPane .range-control input[type=range]::-moz-range-thumb{width:14px;height:14px;box-shadow:none;border:0}
+.range-control:focus-within .range-thumb::after{outline:1px solid var(--selection-light);outline-offset:3px}
+@media(max-width:345px){#settingsPane .setting .range-row{grid-template-columns:minmax(0,1fr) 4.5ch minmax(90px,43%);gap:6px}.range-row .range-name{font-size:12px}}
+
+/* HYAL / TUBE LABEL — a blue-green housing, with a warm amber pilot lamp. */
+#shell[data-theme=tube] .repeat-notch{
+ background:#15393d;color:#dbe9df;border:1px solid #53736c;
+}
+#shell[data-theme=tube] .repeat-notch.active{
+ border-color:#dfc87e;box-shadow:0 0 7px #eac76c80,0 0 15px #d7b04d32;
+}
+#shell[data-theme=tube] #repeat.on{color:#fff4ba;text-shadow:0 0 5px #ffd98980}
+#shell[data-theme=tube] #repeat.on .signal-dot{
+ background:#fff6b6;border-color:#fff8c8;
+ box-shadow:0 0 5px #fff5b3,0 0 11px #ffe17a,0 0 17px #f8c150;
+ animation:tube-amber-signal 3s ease-in-out infinite;
+}
+@keyframes tube-amber-signal{50%{box-shadow:0 0 7px #fff6ae,0 0 13px #ffe38a,0 0 19px #f4bc4d}}

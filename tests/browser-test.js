@@ -45,6 +45,40 @@ const server=http.createServer((req,res)=>{
   assert(start.sheet!==end.sheet&&end.filter==='none'&&Math.abs(start.controls-end.controls)<.1,JSON.stringify({start,end}));
   await page.evaluate(()=>{show('playlists');sub='import';renderLibrary()});
   assert(await page.getByText('PRIMARY / Download/veilplayer',{exact:true}).isVisible());
+
+  // Both playback states must fit every visual family, not just the default.
+  for(const theme of ['thermal','terminal','tube','botanical','instrument','phosphor','closure']){
+   await page.evaluate(t=>{settings.theme=t;settings.labelStyle='transmission';playingState.playing=true;persist();refresh();show('player')},theme);
+   for(const width of [320,392,480]){
+    await page.setViewportSize({width,height:874});
+    let label=await page.evaluate(()=>{const e=document.querySelector('#labelName'),r=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return {text:e.textContent,visible:getComputedStyle(e).display!=='none',scroll:e.scrollWidth,client:e.clientWidth,right:r.right,parentRight:p.right}});
+    assert(label.text==='connected to ether'&&label.visible&&label.scroll<=label.client+1&&label.right<=label.parentRight+2,JSON.stringify({theme,width,label}));
+   }
+   await page.evaluate(()=>{playingState.playing=false;refresh()});
+   assert.equal(await page.locator('#labelName').textContent(),'transmission / standby');
+  }
+  await page.setViewportSize({width:392,height:874});
+  await page.evaluate(()=>{settings.theme='tube';playingState.repeat=true;persist();refresh()});
+  assert.equal(await page.locator('#repeatNotch').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(21, 57, 61)');
+  assert.equal(await page.locator('#repeat .signal-dot').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 246, 182)');
+  assert.equal(await page.locator('#repeat .signal-dot').evaluate(e=>getComputedStyle(e).animationName),'tube-amber-signal');
+  await page.evaluate(()=>{playingState.repeat=false;refresh()});
+  assert(!(await page.locator('#repeatNotch').getAttribute('class')).includes('active'));
+  await page.evaluate(()=>{settings.theme='closure';settings.last='look';persist();show('settings')});
+  for(const width of [320,392,480]){
+   await page.setViewportSize({width,height:874});
+   const sliders=page.locator('.range-control input[type=range]');
+   assert.equal(await sliders.count(),3);
+   for(let i=0;i<3;i++){
+    const slider=sliders.nth(i);await slider.scrollIntoViewIfNeeded();
+    for(const [key,fill] of [['Home','0%'],['End','100%']]){
+     await slider.focus();await slider.press(key);
+     const box=await slider.evaluate(e=>{const w=e.parentElement,thumb=w.querySelector('.range-thumb'),r=w.getBoundingClientRect(),t=thumb.getBoundingClientRect(),p=document.querySelector('#settingsPane').getBoundingClientRect();return {fill:w.style.getPropertyValue('--range-fill'),left:t.left,right:t.right,controlLeft:r.left,controlRight:r.right,paneLeft:p.left,paneRight:p.right,opacity:getComputedStyle(e).opacity}});
+     assert(box.fill===fill&&box.left>=box.controlLeft-.5&&box.right<=box.controlRight+.5&&box.left>=box.paneLeft-.5&&box.right<=box.paneRight+.5&&box.opacity==='0',JSON.stringify({width,i,key,box}));
+    }
+   }
+  }
+  console.log('PASS: live transmission wording in seven skins, amber repeat state, and unclipped slider halos at both endpoints.');
   assert.deepEqual(errors,[]);
   console.log('PASS: responsive barcode fit at 320–480px, digit decoding and final lock, natural suspended ink, fixed playback controls, primary folder UI.');
  }finally{await browser.close();server.close()}

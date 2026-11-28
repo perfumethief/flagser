@@ -132,3 +132,17 @@ assert(descendants(ids.libraryPane).some(e=>e.textContent==='ALLOW MUSIC ACCESS'
 run("state.primaryStatus='ready';renderLibrary()");
 assert(descendants(ids.libraryPane).some(e=>e.textContent.includes('Automatic import')));
 console.log('PASS: 12-digit decoding, stable locked positions, rapid skips, reduced motion, primary folder state and permission control.');
+
+// Transmission wording replaces the legacy accession preference, including saved forms.
+run("state.playing=false;settings.labelStyle='accession';updateTransmissionLabel()");
+assert.equal(run("settings.labelStyle"),'transmission');
+assert.equal(ids.labelName.textContent,'transmission / standby');
+run("state.playing=true;updateTransmissionLabel()");
+assert.equal(ids.labelName.textContent,'connected to ether');
+assert(ids.labelName.className.includes('connected'));
+run("settings.labelStyle='vitrine';state.playing=false;updateTransmissionLabel()");
+assert.equal(ids.labelName.textContent,'vitrine');
+run("settings.last='look';renderSettings()");
+const rangeRows=cards('settingsPane','range-row');assert.equal(rangeRows.length,3);
+for(const row of rangeRows){const control=descendants(row).find(e=>e.className==='range-control');const input=control.children[1];input.value=input.min;input.oninput();assert.equal(control.style['--range-fill'],'0%');input.value=input.max;input.oninput();assert.equal(control.style['--range-fill'],'100%')}
+console.log('PASS: live transmission status, old preference migration, custom standby wording, native range inputs and visual fill across bounds.');
