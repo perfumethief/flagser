@@ -133,9 +133,11 @@ const server=http.createServer((req,res)=>{
     settings.theme='phosphor';settings.mapEnabled=true;settings.mapMotion='off';
     const pool=visualPool();pool.mode='selected';pool.selected=[11,15];pool.current=15;persist();show('player');
    });
-   await page.waitForFunction(()=>window.testLiveVideo?.readyState>=2&&!document.querySelector('#artMotion').hidden,{},{timeout:15000});
+   // Poll via evaluate instead of waitForFunction: the production CSP forbids eval.
+   const until=async(predicate,timeout)=>{const end=Date.now()+timeout;do{if(await page.evaluate(predicate))return;await page.waitForTimeout(80)}while(Date.now()<end);throw new Error('Video readiness/seek timeout')};
+   await until(()=>window.testLiveVideo?.readyState>=2&&!document.querySelector('#artMotion').hidden,15000);
    await page.evaluate(()=>{testLiveVideo.currentTime=testLiveVideo.duration-.55});
-   await page.waitForFunction(()=>!testLiveVideo.seeking&&testLiveVideo.currentTime>testLiveVideo.duration-.8,{},{timeout:8000});
+   await until(()=>!testLiveVideo.seeking&&testLiveVideo.currentTime>testLiveVideo.duration-.8,8000);
    const loop=await page.evaluate(()=>new Promise(resolve=>{
     let last=testLiveVideo.currentTime,wrapped=false,hidden=0,count=0,start=performance.now(),wrapAt=0;
     const check=now=>{
