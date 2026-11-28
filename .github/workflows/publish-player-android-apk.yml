@@ -1,0 +1,22 @@
+name: Publish Veilradio Android 1.05 APK
+on:
+  push:
+    branches: [veilradio-player-android]
+    paths:
+      - '.github/workflows/publish-player-android-apk.yml'
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download successful build
+        run: gh run download 46094229407 --name Veilradio-Android-1.05 --dir output
+      - name: Publish APK
+        run: |
+          test -s output/Veilradio-Android-1.05.apk
+          gh release create veilradio-player-android-1.05 output/Veilradio-Android-1.05.apk --target 421442542f0a4b72be57066851c559983d636434 --title "Veilradio Player Android 1.05" --notes "Standalone Android preview. Signed debug APK, Android 7 or newer. Discord Rich Presence is not connected yet." --prerelease --latest=false
