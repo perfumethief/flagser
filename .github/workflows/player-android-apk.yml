@@ -72,21 +72,7 @@ jobs:
           trap 'tail -80 /tmp/veil-emulator.log; adb emu kill || true' EXIT
           for i in {1..60}; do
             if ! kill -0 "$EMUPID" 2>/dev/null; then echo 'Emulator process exited'; exit 1; fi
-            if adb devices | grep -q 'emulator-.*device
-          timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
-          adb shell input keyevent 82
-          adb install output/Veilradio-Android-1.05-fixed.apk
-          adb logcat -c
-          adb shell am start -W -n com.veilradio.player.android.fixed/com.veilradio.player.android.MainActivity
-          sleep 12
-          adb logcat -d -s AndroidRuntime:E Veilradio:V > /tmp/veil-launch.log
-          cat /tmp/veil-launch.log
-          adb shell pidof com.veilradio.player.android.fixed
-          adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep 'com.veilradio.player.android.fixed'
-          if grep -q 'FATAL EXCEPTION' /tmp/veil-launch.log; then exit 1; fi
-          grep -q 'Player UI mounted: true' /tmp/veil-launch.log
-          echo "Android 14 launch smoke test passed."
-; then break; fi
+            if adb devices | grep -q 'emulator-.*device$'; then break; fi
             sleep 3
           done
           timeout 10 adb wait-for-device
