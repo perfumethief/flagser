@@ -9,10 +9,10 @@ class Element{
  close(){this.open=false}
 }
 const ids=Object.fromEntries([...fs.readFileSync('app/src/main/assets/index.html','utf8').matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element('div',m[1])]));
-let map=new Map(),floatConfig,currentSpecimen,custom='[]';
+let map=new Map(),floatConfig,currentSpecimen,custom='[]',timers=new Map(),nextTimer=0;
 const document={getElementById:k=>ids[k]||null,createElement:t=>new Element(t),querySelectorAll:q=>q==='.page'?['player','playlists','settings'].map(k=>ids[k]):[],addEventListener(){},fonts:{add(){}}};
 const Native={customFonts:()=>custom,customArt:()=>'[]',library:()=>'[]',folders:()=>'[]',state:()=>'{}',telegram:()=>'{}',floatPlayer:j=>floatConfig=JSON.parse(j)};
-const ctx=vm.createContext({document,window:{Native,Specimen:{update(url,config){currentSpecimen={url,config}},layout(){},regenerate(){}}},localStorage:{getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)},setInterval(){},setTimeout(){},clearTimeout(){},console,FontFace:class{load(){return Promise.resolve()}}});
+const ctx=vm.createContext({document,window:{Native,Specimen:{update(url,config){currentSpecimen={url,config}},layout(){},regenerate(){}}},localStorage:{getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)},setInterval(){},setTimeout(fn){let id=++nextTimer;timers.set(id,fn);return id},clearTimeout(id){timers.delete(id)},console,FontFace:class{load(){return Promise.resolve()}}});
 vm.runInContext(fs.readFileSync('app/src/main/assets/app.js','utf8'),ctx);
 const run=code=>vm.runInContext(code,ctx);
 const descendants=e=>[e,...e.children.flatMap(descendants)];const cards=(id,cls)=>descendants(ids[id]).filter(e=>e.className.split(' ').includes(cls));
@@ -111,3 +111,24 @@ run("generateAccession()");assert(/^\d{12}$/.test(ids.barcodeText.textContent));
 run("settings.theme='thermal';setVisualMode('skin');toggleArtwork(17);floatPlayer()");assert.equal(currentSpecimen.config.wallpaperVideo,'motion/17.mp4');assert.equal(floatConfig.art,'17');
 run("toggleArtwork(18);floatPlayer()");assert.equal(currentSpecimen.url,'art/18.webp');assert.equal(floatConfig.art,'18');assert.equal(currentSpecimen.config.wallpaperVideo,'');
 console.log('PASS: separate specimen type and color, three saved forms, fixed twelve-digit stamp, organza video and vitrine still.');
+
+// Capture the actual sequence, including cancellation on a rapid track skip.
+timers.clear();
+run("generateAccession()");
+assert(/^\d{12}$/.test(ids.barcodeText.textContent));
+assert(ids.barcodeText.className.includes('resolving'));
+const seen=[], step=()=>{let pair=timers.entries().next().value;if(pair){timers.delete(pair[0]);pair[1]();return true}return false};
+while(step()){seen.push(ids.barcodeText.textContent);assert(seen.length<60)}
+const settled=ids.barcodeText.textContent;
+assert.equal(seen.length,24);
+assert(new Set(seen).size>10);
+for(let i=0;i<seen.length;i++){const lock=Math.floor((i+1)/2);assert.equal(seen[i].slice(0,lock),settled.slice(0,lock))}
+assert(ids.barcodeText.className.includes('stamp')&&!ids.barcodeText.className.includes('resolving'));
+run("generateAccession()");step();run("generateAccession()");assert.equal(timers.size,1);
+while(step()){} assert(/^\d{12}$/.test(ids.barcodeText.textContent));assert.equal(timers.size,0);
+run("window.matchMedia=()=>({matches:true});generateAccession()");assert.equal(timers.size,0);assert(ids.barcodeText.className.includes('stamp'));
+run("state.primaryStatus='permission';sub='import';show('playlists')");
+assert(descendants(ids.libraryPane).some(e=>e.textContent==='ALLOW MUSIC ACCESS'));
+run("state.primaryStatus='ready';renderLibrary()");
+assert(descendants(ids.libraryPane).some(e=>e.textContent.includes('Automatic import')));
+console.log('PASS: 12-digit decoding, stable locked positions, rapid skips, reduced motion, primary folder state and permission control.');

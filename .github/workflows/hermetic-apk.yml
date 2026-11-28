@@ -1,4 +1,4 @@
-name: Veilradio Hermetic Android 1.06
+name: Veilradio Hermetic Android 1.07
 on:
   push:
     branches: [veilradio-hermetic]
@@ -22,14 +22,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - name: Install canvas test dependency
-        run: npm install --no-save --no-package-lock @napi-rs/canvas@0.1.100
+      - name: Install visual test dependencies
+        run: npm install --no-save --no-package-lock @napi-rs/canvas@0.1.100 playwright@1.51.1
       - name: Run interface tests
         run: |
           node --check app/src/main/assets/app.js
           node tests/interface-test.js
           node tests/specimen-test.js
           node tests/film-projection-test.js
+          node tests/browser-test.js
       - run: gradle :app:assembleDebug --no-daemon
       - name: Verify and package
         env:
@@ -37,19 +38,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           mkdir -p output previous
-          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.06.apk
+          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.07.apk
           SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.06.apk
+          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.07.apk
           echo "Building side-by-side edition to preserve existing app and data."
           gradle :app:assembleDebug -PparallelInstall --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.06-side-by-side.apk
-          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.06-side-by-side.apk
+          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.07-side-by-side.apk
+          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.07-side-by-side.apk
           for f in output/*.apk; do
             "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$f" | sed -n '1,12p'
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: Veilradio-Hermetic-1.06
+          name: Veilradio-Hermetic-1.07
           path: output/*.apk
       - name: Publish refined Hermetic APK
         if: github.ref == 'refs/heads/veilradio-hermetic'
@@ -57,6 +58,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if ! gh release view veilradio-hermetic-1.06 >/dev/null 2>&1; then
-            gh release create veilradio-hermetic-1.06 output/*.apk --target "$GITHUB_SHA" --title "Veilradio Hermetic 1.06 — material studies" --notes "Seven skins, separate mapping type and ink, three saved personal forms, new living artworks, material ink, archive and picker fixes, and skin-aware floating player. If the side-by-side asset is present, use it to avoid a signature conflict with the first preview; the original app and its data remain installed. Device QA is pending." --prerelease --latest=false
+          if ! gh release view veilradio-hermetic-1.07 >/dev/null 2>&1; then
+            gh release create veilradio-hermetic-1.07 output/*.apk --target "$GITHUB_SHA" --title "Veilradio Hermetic 1.07 — suspended print" --notes "Fixed full-width accession barcodes and animated digit decoding; suspended organza with readable surface-printed type; automatic primary import from Download/veilplayer with a one-time Android audio permission and a manual folder fallback. Side-by-side edition preserves the previous app and its data; playlists do not migrate automatically. Device QA pending." --prerelease --latest=false
           fi

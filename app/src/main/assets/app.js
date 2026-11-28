@@ -4,7 +4,7 @@ const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 const native=(fn,...args)=>{try{return bridge?.[fn](...args)}catch(e){console.warn(fn,e)}};
 const parse=(str,fallback)=>{try{return JSON.parse(str)}catch{return fallback}};
 let settings=Object.assign({theme:'thermal',art:8,themeArt:{thermal:8,terminal:10},visualPools:{},mapEnabled:true,mapMotion:'subtle',mapCount:3,mapZoom:2.8,mapOpacity:78,last:'look',titleFont:'skin',artistFont:'skin',headingFont:'skin',mappingFont:'skin',titleColor:'skin',artistColor:'skin',headingColor:'skin',mappingColor:'skin',customThemes:[null,null,null],labelStyle:'accession',linkProvider:'spotify',floatingStyle:'strip',discord:'1575781282145632357'},read('settings',{}));
-let customArts=[],previousArtList='',playlists=read('playlists',[]),tracks=[],state={},telegram={},folders=[],tab='player',sub='all',detail=null,query='',lastTrack='',previousLibrary='',previousFolders='',previousScan=false,seeking=false,toastTimer;
+let customArts=[],previousArtList='',playlists=read('playlists',[]),tracks=[],state={},telegram={},folders=[],tab='player',sub='all',detail=null,query='',lastTrack='',previousLibrary='',previousFolders='',previousScan=false,seeking=false,toastTimer,previousPrimaryStatus="",barcodeTimer;
 const themeSpecs={
  thermal:{name:'Thermal archive',art:8,plate:'OPTICAL PLATE / 01',title:'faded',artist:'dry',heading:'faded',dark:false,ink:'#26372d',paper:'#f4f2e0'},
  terminal:{name:'Command console',art:10,plate:'AUDIO TERMINAL / 02',title:'faded',artist:'dry',heading:'faded',dark:true,ink:'#ddf5e7',paper:'#071e1b'},
@@ -128,7 +128,7 @@ function refresh(){
  if(custom!==previousArtList){previousArtList=custom;customArts=parse(custom,[]).filter(i=>typeof i==='string'&&/^u-[a-z0-9-]+\.webp$/.test(i));applyArt();if(tab==='settings'&&settings.last==='look')renderSettingsKeepPosition()}
  if(lib!==previousLibrary){previousLibrary=lib;tracks=parse(lib,[]);if(tab==='playlists')renderLibrary()}
  if(fd!==previousFolders){previousFolders=fd;folders=parse(fd,[]);if(tab==='playlists'&&sub==='import')renderLibrary()}
- state=parse(native('state'),{});telegram=parse(native('telegram'),{});
+ state=parse(native('state'),{});if(state.primaryStatus!==previousPrimaryStatus){previousPrimaryStatus=state.primaryStatus;if(tab==='playlists'&&sub==='import')renderLibrary()}telegram=parse(native('telegram'),{});
  if(previousScan!==!!state.scanning){previousScan=!!state.scanning;$('transmission').hidden=!previousScan;if(tab==='playlists')renderLibrary();if(!previousScan)toast('Library synced')}
  const t=current();if($('title').textContent!==t.title)$('title').textContent=t.title;$('artist').textContent=t.artist||'';window.FilmProjection?.sync();$('accession').textContent=state.id?'ID '+String(Math.max(0,tracks.findIndex(q=>q.id===state.id))+1).padStart(3,'0'):'ID —';$('compactTitle').textContent=state.id?[t.artist,t.title].filter(Boolean).join(' — '):'veilradio.';
  if(state.id&&state.id!==lastTrack){generateAccession();if(lastTrack)advanceArtwork();lastTrack=state.id;if(tab==='playlists')updatePlayingRows()}
@@ -146,7 +146,11 @@ function searchMatch(t,q){return (t.title+' '+t.artist).toLowerCase().includes(q
 function playlistSave(){save('playlists',playlists);renderLibrary()}
 function renderLibrary(){
  document.querySelectorAll('[data-sub]').forEach(e=>e.classList.toggle('active',e.dataset.sub===sub));const pane=$('libraryPane');pane.replaceChildren();
- if(sub==='import'){let card=node('div','setting');card.append(node('h2','','import music.'),node('p','note','Add individual tracks or choose a folder. Download/veilplayer is suggested. Android requires you to approve access once; folders are remembered for Sync.'));
+ if(sub==='import'){let card=node('div','setting');card.append(node('h2','','import music.'),node('p','note','PRIMARY / Download/veilplayer'));
+ const primary=state.primaryStatus||'checking';
+ card.append(node('p','note',primary==='ready'?'Automatic import / This folder is scanned when you open the app and on Sync.':primary==='permission'?'Allow music access once to automatically import the primary folder.':primary==='unavailable'?'Android could not prepare the folder automatically. Connect it with + FOLDER.':'Checking your primary folder…'));
+ if(primary==='permission')card.append(btn('ALLOW MUSIC ACCESS',()=>native('allowPrimary')));
+ card.append(node('p','note','Other folders and individual files can still be added. If an audio file is not indexed by Android, connect its folder manually.'));
  let row=node('div','inline');row.append(btn('+ FILES',()=>native('importFiles')),btn('+ FOLDER',()=>native('addFolder')),btn('↻ SYNC',()=>native('sync')));card.append(row);
  card.append(node('p','note',state.scanning?'Scanning…':tracks.length+' files in your library'));for(const f of folders){let name;try{name=decodeURIComponent(f).split('/tree/').pop()}catch{name=f}card.append(node('p','folder',name))}
  pane.append(card);return}
@@ -258,13 +262,26 @@ function themePicker(pane){
  card.append(grid,node('p','note','SEVEN FORMS / Each skin remembers its own visual selection.'));pane.append(card)
 }
 
-function generateAccession(){
- const code=Array.from({length:12},()=>Math.floor(Math.random()*10)).join('');
- $('barcodeText').textContent=code;
+function accessionDigits(){return Array.from({length:12},()=>Math.floor(Math.random()*10)).join('')}
+function drawAccessionBars(code){
  let pos=0,runs=[];for(const digit of code){const d=Number(digit);for(const w of [1+d%3,1+(d+1)%2,1+(d+2)%3]){runs.push(['currentColor',pos,pos+w]);pos+=w;runs.push(['transparent',pos,pos+1]);pos++}}
  const stops=runs.map(([ink,a,b])=>ink+' '+(100*a/pos).toFixed(3)+'% '+(100*b/pos).toFixed(3)+'%');
  $('barcodeBars').style.setProperty('background','linear-gradient(90deg,'+stops.join(',')+')');
- $('barcodeText').classList.remove('stamp');$('barcodeText').classList.add('stamp');
+}
+function generateAccession(){
+ clearTimeout(barcodeTimer);
+ const code=accessionDigits(),text=$('barcodeText'),bars=$('barcodeBars');
+ text.classList.remove('stamp');text.classList.add('resolving');
+ const finish=()=>{text.textContent=code;drawAccessionBars(code);text.classList.remove('resolving');text.classList.add('stamp')};
+ if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){finish();return}
+ // The stable-width accession is decoded left-to-right. Each digit locks once.
+ let step=0;
+ const scan=()=>{
+  const locked=Math.floor(step/2),candidate=code.slice(0,locked)+accessionDigits().slice(locked);
+  text.textContent=candidate;drawAccessionBars(candidate);
+  if(locked>=12){finish();return}
+  step++;barcodeTimer=setTimeout(scan,48);
+ };scan();
 }
 function selectInk(role){
  modal('HERMETIC / INK SPECIMENS',roleLabel[role].toLowerCase()+' colour.',(body,foot)=>{

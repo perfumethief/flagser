@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.*;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.webkit.*;
 import android.graphics.Bitmap;
@@ -29,7 +30,9 @@ import java.util.concurrent.ExecutorService;
 
 public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
-    private static final int FILES = 31, FOLDER = 32, ART = 34, FONT = 35;
+    private static final int FILES = 31, FOLDER = 32, ART = 34, FONT = 35, PRIMARY_AUDIO = 36;
+    private static final String PRIMARY_PATH="Download/veilplayer/";
+    private static final String PRIMARY_DOCUMENT="primary:Download/veilplayer";
     private volatile File artworkDir;
     private volatile String artworkList = "[]", fontList = "[]";
     private boolean waitingOverlay;
@@ -44,6 +47,8 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private volatile String library = "[]", folders = "[]", state = "{}", telegram = "{}";
     private volatile boolean scanning;
+    private volatile String primaryStatus="checking";
+    private boolean firstPrimaryResume=true;
     private String error = "";
     private final Runnable pulse = new Runnable() {
         public void run() {
@@ -149,7 +154,7 @@ public class MainActivity extends Activity {
     private void updateState() {
         JSONObject o = new JSONObject();
         try {
-            o.put("ready", player != null); o.put("scanning", scanning); o.put("error", error);
+            o.put("ready", player != null); o.put("scanning", scanning); o.put("error", error); o.put("primaryStatus",primaryStatus);
             if (player != null) {
                 MediaItem item = player.getCurrentMediaItem();
                 if (item != null) {
@@ -192,10 +197,115 @@ public class MainActivity extends Activity {
         prefs.edit().putString("queue", valid.toString()).apply();
         updateState();
     }
+    private File primaryDirectory() {
+        return new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"veilplayer");
+    }
+    private boolean hasAudioPermission() {
+        return checkSelfPermission(Build.VERSION.SDK_INT>=33?Manifest.permission.READ_MEDIA_AUDIO:Manifest.permission.READ_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED;
+    }
+    private boolean hasPrimaryTree() {
+        for (android.content.UriPermission grant : getContentResolver().getPersistedUriPermissions()) {
+            try {
+                if (grant.isReadPermission() && PRIMARY_DOCUMENT.equalsIgnoreCase(DocumentsContract.getTreeDocumentId(grant.getUri()))) {
+                    JSONArray list=array(folders);
+                    for(int i=0;i<list.length();i++) if(grant.getUri().toString().equals(list.optString(i))) return true;
+                }
+            } catch(Exception ignored) {}
+        }
+        return false;
+    }
+    private void askPrimaryAccess() {
+        if(hasPrimaryTree()||hasAudioPermission()){sync();return;}
+        prefs.edit().putBoolean("primaryPermissionAsked",true).apply();
+        String[] permissions=Build.VERSION.SDK_INT>=33?new String[]{Manifest.permission.READ_MEDIA_AUDIO}:
+            Build.VERSION.SDK_INT>=29?new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}:
+            new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,Manifest.permission.WRITE_EXTERNAL_STORAGE};
+        requestPermissions(permissions,PRIMARY_AUDIO);
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(request,permissions,results);
+        if(request==PRIMARY_AUDIO){sync(false);}
+    }
+
+    // Scoped storage: never request full filesystem access. If mkdir is not allowed, create a
+    // small app-owned instruction file in Downloads via MediaStore to establish the directory.
+    private boolean ensurePrimaryDirectory(){
+        if(hasPrimaryTree()) return true;
+        try {
+            File dir=primaryDirectory();
+            if(dir.isDirectory()||dir.mkdirs()) return true;
+        }catch(RuntimeException ignored){}
+        if(Build.VERSION.SDK_INT<29)return false;
+        String savedMarker=prefs.getString("primaryMarkerUri","");
+        if(!savedMarker.isEmpty())try(android.os.ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(Uri.parse(savedMarker),"r")){
+            if(fd!=null)return true;
+        }catch(Exception ignored){}
+        Uri marker=null;
+        try {
+            ContentValues values=new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME,"Veilradio - add music here.txt");
+            values.put(MediaStore.MediaColumns.MIME_TYPE,"text/plain");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH,PRIMARY_PATH);
+            values.put(MediaStore.MediaColumns.IS_PENDING,1);
+            marker=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+            if(marker==null)return false;
+            try(OutputStream out=getContentResolver().openOutputStream(marker)){
+                if(out==null)throw new IOException("Cannot create primary folder");
+                out.write("Place your audio files in this folder. Veilradio automatically imports indexed music from Download/veilplayer.\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            ContentValues ready=new ContentValues();ready.put(MediaStore.MediaColumns.IS_PENDING,0);
+            getContentResolver().update(marker,ready,null,null);
+            prefs.edit().putString("primaryMarkerUri",marker.toString()).apply();
+            return true;
+        } catch(Exception e) {
+            if(marker!=null)try{getContentResolver().delete(marker,null,null);}catch(Exception ignored){}
+            return false;
+        }
+    }
+
+    private String primaryStorageKey(Uri uri) {
+        try {
+            String doc=DocumentsContract.getDocumentId(uri);
+            if(doc.regionMatches(true,0,"primary:"+PRIMARY_PATH,0,("primary:"+PRIMARY_PATH).length()))return doc;
+        } catch(Exception ignored){}
+        try {
+            // MediaStore-backed tracks may already have been imported through the document picker.
+            if("media".equals(uri.getAuthority())&&Build.VERSION.SDK_INT>=29){
+                try(Cursor c=getContentResolver().query(uri,new String[]{MediaStore.MediaColumns.RELATIVE_PATH,MediaStore.MediaColumns.DISPLAY_NAME},null,null,null)){
+                    if(c!=null&&c.moveToFirst()){
+                        String path=c.getString(0),name=c.getString(1);
+                        if(path!=null&&name!=null&&path.regionMatches(true,0,PRIMARY_PATH,0,PRIMARY_PATH.length()))return "primary:"+path+name;
+                    }
+                }
+            }
+        }catch(Exception ignored){}
+        return "";
+    }
+    private void scanPrimary(Map<String,JSONObject> tracks){
+        if(hasPrimaryTree()){primaryStatus="ready";return;} // the existing document grant is authoritative
+        boolean prepared=ensurePrimaryDirectory();
+        if(!hasAudioPermission()){primaryStatus="permission";return;}
+        try {
+            Uri collection=Build.VERSION.SDK_INT>=29?MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY):MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+            String pathColumn=Build.VERSION.SDK_INT>=29?MediaStore.MediaColumns.RELATIVE_PATH:MediaStore.MediaColumns.DATA;
+            String[] columns={MediaStore.Audio.Media._ID,MediaStore.MediaColumns.DISPLAY_NAME,pathColumn};
+            String prefix=Build.VERSION.SDK_INT>=29?PRIMARY_PATH:primaryDirectory().getAbsolutePath()+"/";
+            try(Cursor c=getContentResolver().query(collection,columns,pathColumn+" LIKE ?",new String[]{prefix+"%"},null)){
+                if(c!=null)while(c.moveToNext()){
+                    long id=c.getLong(0);String name=c.getString(1),path=c.getString(2);
+                    if(path==null||name==null||!path.regionMatches(true,0,prefix,0,prefix.length()))continue;
+                    String key=Build.VERSION.SDK_INT>=29?"primary:"+path+name:"primary:"+PRIMARY_PATH+path.substring(prefix.length());
+                    addTrack(tracks,ContentUris.withAppendedId(collection,id),name,key);
+                    prepared=true;
+                }
+            }
+            primaryStatus=prepared?"ready":"unavailable";
+        }catch(Exception e){primaryStatus="unavailable";}
+    }
     private void choose(boolean folder) {
         Intent i=new Intent(folder ? Intent.ACTION_OPEN_DOCUMENT_TREE : Intent.ACTION_OPEN_DOCUMENT);
         if (folder && android.os.Build.VERSION.SDK_INT >= 26) {
-            i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/veilplayer"));
+            i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", PRIMARY_DOCUMENT));
         }
         if (!folder) { i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("audio/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); }
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -229,12 +339,29 @@ public class MainActivity extends Activity {
     private LinkedHashMap<String,JSONObject> trackMap() {
         LinkedHashMap<String,JSONObject> result=new LinkedHashMap<>();
         JSONArray a=array(library);
-        for(int j=0;j<a.length();j++) { JSONObject t=a.optJSONObject(j); if(t!=null) result.put(t.optString("uri"),t); }
+        for(int j=0;j<a.length();j++) { JSONObject t=a.optJSONObject(j); if(t!=null) {
+            if(!t.has("primaryKey"))try {t.put("primaryKey",primaryStorageKey(Uri.parse(t.optString("uri"))));}catch(JSONException ignored){}
+            result.put(t.optString("id",t.optString("uri")),t);
+        } }
         return result;
     }
     private void saveMap(Map<String,JSONObject> map) { JSONArray a=new JSONArray(); for(JSONObject t:map.values()) a.put(t); storeLibrary(a); }
     private void addTrack(Map<String,JSONObject> map,Uri u,String name) {
+        addTrack(map,u,name,primaryStorageKey(u));
+    }
+    private void addTrack(Map<String,JSONObject> map,Uri u,String name,String primaryKey) {
         if(map.containsKey(u.toString())) return;
+        if(!primaryKey.isEmpty())for(JSONObject t:map.values()){
+            if(primaryKey.equals(t.optString("primaryKey"))){
+                // Preserve the old ID (and therefore playlists and edits); prefer an accessible
+                // source if the old document/MediaStore permission has since been revoked.
+                try(android.os.ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(Uri.parse(t.optString("uri")),"r")){
+                    if(fd!=null)return;
+                }catch(Exception ignored){}
+                try{t.put("uri",u.toString());}catch(JSONException ignored){}
+                return;
+            }
+        }
         try {
             if(name.isEmpty()) try(Cursor c=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){ if(c!=null&&c.moveToFirst()) name=c.getString(0); }
             String title=name.replaceFirst("(?i)\\.[^.]+$",""), artist="";
@@ -245,15 +372,17 @@ public class MainActivity extends Activity {
                 String t=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE), a=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
                 if(t!=null&&!t.trim().isEmpty()) title=t; if(a!=null&&!a.trim().isEmpty()) artist=a;
             } catch(Exception ignored){} finally{ try{r.release();}catch(Exception ignored){} }
-            JSONObject o=new JSONObject(); o.put("id",u.toString()); o.put("uri",u.toString()); o.put("title",title.isEmpty()?"Untitled":title); o.put("artist",artist);
+            JSONObject o=new JSONObject(); o.put("id",u.toString()); o.put("uri",u.toString()); o.put("title",title.isEmpty()?"Untitled":title); o.put("artist",artist); if(!primaryKey.isEmpty())o.put("primaryKey",primaryKey);
             map.put(u.toString(),o);
         } catch(Exception ignored){}
     }
-    private void sync() {
+    private void sync(){sync(true);}
+    private void sync(boolean showTransmission) {
         worker.execute(()->{
-            scanning=true;
+            if(showTransmission)scanning=true;
             try {
                 LinkedHashMap<String,JSONObject> tracks=trackMap(); JSONArray a=array(folders);
+                scanPrimary(tracks);
                 for(int i=0;i<a.length();i++) {
                     try { Uri root=Uri.parse(a.optString(i)); walk(root,DocumentsContract.getTreeDocumentId(root),tracks,0); }
                     catch(Exception e){ error="Some folders could not be scanned. Re-add their permissions."; }
@@ -322,6 +451,14 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (web != null) web.post(this::immersive);
+        if(firstPrimaryResume || hasAudioPermission() || hasPrimaryTree()){
+            firstPrimaryResume=false;
+            sync(false);
+        }
+        if(!hasAudioPermission()&&!hasPrimaryTree()&&!prefs.getBoolean("primaryPermissionAsked",false)){
+            prefs.edit().putBoolean("primaryPermissionAsked",true).apply();
+            handler.postDelayed(()->{if(!isFinishing()&&!isDestroyed()&&!hasAudioPermission())askPrimaryAccess();},600);
+        }
         if (waitingOverlay) {
             waitingOverlay = false;
             if (Settings.canDrawOverlays(this)) launchFloating();
@@ -508,6 +645,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String telegram(){return telegram;}
         @JavascriptInterface public void importFiles(){runOnUiThread(()->choose(false));}
         @JavascriptInterface public void addFolder(){runOnUiThread(()->choose(true));}
+        @JavascriptInterface public void allowPrimary(){runOnUiThread(()->askPrimaryAccess());}
         @JavascriptInterface public void sync(){MainActivity.this.sync();}
         @JavascriptInterface public void queue(String ids,int index){runOnUiThread(()->loadQueue(ids,index,true,0));}
         @JavascriptInterface public void toggle(){runOnUiThread(()->{if(player!=null){if(player.isPlaying())player.pause();else{if(player.getPlaybackState()==Player.STATE_ENDED)player.seekTo(0); player.play();} updateState();}});}

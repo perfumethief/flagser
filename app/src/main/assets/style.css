@@ -335,3 +335,38 @@ h1,h2,.preview-heading,.song-kicker,.eyebrow{color:var(--heading-color,var(--ink
 #transmission i{font-style:normal;animation:transmit-dot 1.5s ease infinite}
 #transmission i:nth-child(2){animation-delay:.2s}#transmission i:nth-child(3){animation-delay:.4s}
 @keyframes transmit-dot{0%,80%,100%{opacity:.2}40%{opacity:1}}
+
+/* 1.07 / registration and suspended print */
+.song-main{min-width:0}
+.song-text{flex:1 1 0;max-width:100%;min-width:0}
+#shell .barcode{width:clamp(76px,24vw,112px);flex:0 0 auto;min-width:0;max-width:36%;padding-top:6px;overflow:hidden;text-align:center}
+#shell .barcode div{width:100%;height:36px;background-size:100% 100%;margin-bottom:5px}
+#shell .barcode span{display:block;width:100%;font:clamp(7px,2vw,9px)/1.25 ui-monospace,monospace;letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:center}
+#shell[data-theme=phosphor] .barcode{opacity:.85}
+#barcodeText.resolving{opacity:.68}
+#barcodeText.stamp{animation:accession-settle .24s ease-out both}
+@keyframes accession-settle{from{opacity:1}to{opacity:.86}}
+
+/* The photographed cloth and the printed ink now drift together as one surface.
+   No per-glyph displacement or perspective stretch. Keep the playback deck still. */
+#shell[data-theme=botanical] .player-deck{gap:26px}
+#shell[data-theme=botanical] .song{transform:translateY(0) rotate(-1.5deg);transform-origin:50% 50%;animation:suspended-organza 18s ease-in-out infinite;will-change:transform;margin:6px 10px 10px;padding:19px 19px 17px}
+#shell[data-theme=botanical] .song::before{inset:-18px -10px -13px;opacity:.94}
+#shell[data-theme=botanical] .song-main,
+#shell[data-theme=botanical] .song-kicker,
+#shell[data-theme=botanical] .song-footer{filter:none;-webkit-mask-image:none;mask-image:none}
+#shell[data-theme=botanical] .song-kicker,
+#shell[data-theme=botanical] .song-footer{opacity:.86}
+#shell[data-theme=botanical] .song .title,#shell[data-theme=botanical] #artist{filter:none;-webkit-mask-image:none;mask-image:none;opacity:.94;text-shadow:none;letter-spacing:normal}
+#shell[data-theme=botanical] .song .title{font-family:var(--title-font);line-height:1.12}
+#shell[data-theme=botanical] .repeat-notch{transform:none}
+@keyframes suspended-organza{
+ 0%,100%{transform:translate(0,0) rotate(-1.5deg)}
+ 25%{transform:translate(1px,-5px) rotate(-.5deg)}
+ 50%{transform:translate(0,-8px) rotate(.8deg)}
+ 75%{transform:translate(-1px,-3px) rotate(-.2deg)}
+}
+@media(prefers-reduced-motion:reduce){
+ #shell[data-theme=botanical] .song{animation:none;transform:rotate(-1deg);will-change:auto}
+}
+@media(max-height:620px){#shell[data-theme=botanical] .player-deck{gap:16px}}
