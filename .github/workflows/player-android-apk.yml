@@ -36,22 +36,49 @@ jobs:
         run: |
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --print-certs output/Veilradio-Android-1.05.apk | tee output/signing.txt
-          if ! grep -qi '12cce6dea17b166ea5587b1f94cbd3b908c36add2652e65a002f0683d97c945e' output/signing.txt; then
-            echo 'The prior preview was signed with a different debug key; building a separate package to preserve that installation.'
-            gradle :app:assembleDebug -PparallelInstall --no-daemon
-            cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Android-1.05-side-by-side.apk
-            "$APKSIGNER" verify output/Veilradio-Android-1.05-side-by-side.apk
+          echo 'Preparing a separately installable recovery build.'
+          gradle :app:assembleDebug -PparallelInstall --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Android-1.05-fixed.apk
+          "$APKSIGNER" verify output/Veilradio-Android-1.05-fixed.apk
+      - name: Android 14 launch smoke test
+        timeout-minutes: 10
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::warning::No hardware virtualization available; startup cannot be exercised on this runner."
+            exit 0
           fi
+          sudo chmod a+rw /dev/kvm
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+          AVDMANAGER="$(dirname "$SDKMANAGER")/avdmanager"
+          "$SDKMANAGER" --install 'platform-tools' 'emulator' 'system-images;android-34;google_apis;x86_64'
+          echo no | "$AVDMANAGER" create avd --force --name veilradio-smoke --package 'system-images;android-34;google_apis;x86_64'
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          emulator -avd veilradio-smoke -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -camera-front none > /tmp/veil-emulator.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 180 adb wait-for-device
+          timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb install output/Veilradio-Android-1.05-fixed.apk
+          adb logcat -c
+          adb shell am start -W -n com.veilradio.player.android.fixed/com.veilradio.player.android.MainActivity
+          sleep 12
+          adb logcat -d -s AndroidRuntime:E Veilradio:V > /tmp/veil-launch.log
+          cat /tmp/veil-launch.log
+          adb shell pidof com.veilradio.player.android.fixed
+          adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep 'com.veilradio.player.android.fixed'
+          if grep -q 'FATAL EXCEPTION' /tmp/veil-launch.log; then exit 1; fi
+          grep -q 'Player UI mounted: true' /tmp/veil-launch.log
+          echo "Android 14 launch smoke test passed."
       - uses: actions/upload-artifact@v4
         with:
           name: Veilradio-Android-1.05
           path: player-android/output/*.apk
-      - name: Publish layout and floating player update
+      - name: Publish startup recovery
         if: github.ref == 'refs/heads/veilradio-player-android'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if ! gh release view veilradio-player-android-1.05-layout >/dev/null 2>&1; then
-            gh release create veilradio-player-android-1.05-layout output/*.apk --target "$GITHUB_SHA" --title "Veilradio Player Android 1.05 — Layout & Float" --notes "Visual navigation, glass and repeat previews; Veiled skin; immersive fullscreen; custom wallpapers; draggable floating player. Side-by-side APK (if present) installs separately to preserve an older debug-signed installation. Discord publishing is not connected yet." --prerelease --latest=false
+          if ! gh release view veilradio-player-android-1.05-startup >/dev/null 2>&1; then
+            gh release create veilradio-player-android-1.05-startup output/*.apk --target "$GITHUB_SHA" --title "Veilradio Player Android 1.05 — Startup fix" --notes "Startup recovery: same layouts and artwork, guarded optional services, explicit Android components. Fixed APK installs separately and preserves old installations. Discord publishing is not connected yet." --prerelease --latest=false
           fi

@@ -30,7 +30,7 @@ import java.util.concurrent.ExecutorService;
 public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int FILES = 31, FOLDER = 32, ART = 34;
-    private File artworkDir;
+    private volatile File artworkDir;
     private volatile String artworkList = "[]";
     private boolean waitingOverlay;
     private String floatArt = "1", floatInk = "dark";
@@ -54,16 +54,15 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         getWindow().setStatusBarColor(0xffe4dce0);
         getWindow().setNavigationBarColor(0xffe4dce0);
-        immersive();
-        artworkDir = new File(getFilesDir(), "artwork");
-        artworkDir.mkdirs();
-        updateArtworkList();
         prefs = getSharedPreferences("veilradio", MODE_PRIVATE);
         library = prefs.getString("library", "[]");
         folders = prefs.getString("folders", "[]");
         web = new WebView(this);
         setContentView(web);
-        WebViewAssetLoader loader = new WebViewAssetLoader.Builder().addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).addPathHandler("/user-art/", new WebViewAssetLoader.InternalStoragePathHandler(this, artworkDir)).build();
+        // The player should open even if the optional artwork storage cannot initialise.
+        WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/user-art/", this::serveArtwork).build();
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
@@ -73,12 +72,37 @@ public class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
                 return loader.shouldInterceptRequest(request.getUrl());
             }
+            @Override public void onPageFinished(WebView v, String url) {
+                super.onPageFinished(v, url);
+                if (HOME.equals(url)) v.evaluateJavascript(
+                    "Boolean(document.getElementById('nav') && document.getElementById('nav').children.length>=3)",
+                    value -> android.util.Log.i("Veilradio", "Player UI mounted: " + value));
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
                 return !HOME.equals(request.getUrl().toString());
             }
         });
         web.addJavascriptInterface(new Bridge(), "Native");
         web.loadUrl(HOME);
+        web.post(() -> {
+            immersive();
+            try {
+                artworkDir = new File(getFilesDir(), "artwork");
+                if (artworkDir.isDirectory() || artworkDir.mkdirs()) updateArtworkList();
+                else artworkDir = null;
+            } catch (RuntimeException e) {
+                artworkDir = null;
+                android.util.Log.w("Veilradio", "Artwork storage unavailable", e);
+            }
+        });
+        try { connectPlayback(); }
+        catch (RuntimeException e) {
+            error = "Playback service unavailable";
+            android.util.Log.e("Veilradio", "Playback connection failed", e);
+        }
+        handler.post(pulse);
+    }
+    private void connectPlayback() {
         SessionToken token = new SessionToken(this, new ComponentName(this, PlaybackService.class));
         future = new MediaController.Builder(this, token).buildAsync();
         future.addListener(() -> {
@@ -96,7 +120,6 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception e) { error = "Playback service unavailable"; }
         }, getMainExecutorCompat());
-        handler.post(pulse);
     }
     private java.util.concurrent.Executor getMainExecutorCompat() { return command -> runOnUiThread(command); }
     private static JSONArray array(String s) { try { return new JSONArray(s); } catch (Exception e) { return new JSONArray(); } }
@@ -231,16 +254,15 @@ public class MainActivity extends Activity {
         }
     }
     private void immersive() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController c = getWindow().getInsetsController();
-            if (c != null) {
-                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                c.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
-            }
-        } else {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
-                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        // Use the established window flags rather than accessing the insets
+        // controller before the first window has attached on Android 14.
+        try {
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        } catch (RuntimeException e) {
+            android.util.Log.w("Veilradio", "Fullscreen temporarily unavailable", e);
         }
     }
     @Override public void onWindowFocusChanged(boolean focus) {
@@ -249,12 +271,15 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
-        immersive();
+        if (web != null) web.post(this::immersive);
         if (waitingOverlay) {
             waitingOverlay = false;
             if (Settings.canDrawOverlays(this)) launchFloating();
             else Toast.makeText(this,"Allow display over other apps to use floating mode.",Toast.LENGTH_LONG).show();
-        } else stopService(new Intent(this,FloatingPlayerService.class));
+        } else if (FloatingPlayerService.isVisible()) {
+            try { stopService(new Intent(this,FloatingPlayerService.class)); }
+            catch (RuntimeException e) { android.util.Log.w("Veilradio", "Overlay cleanup unavailable", e); }
+        }
     }
     private void requestFloating(String artwork, String ink) {
         floatArt = artwork; floatInk = ink;
@@ -290,7 +315,17 @@ public class MainActivity extends Activity {
         }
         artworkList = a.toString();
     }
+    private WebResourceResponse serveArtwork(String id) {
+        // Only our own generated artwork names are allowed, never arbitrary app files.
+        if (!isCustomArtwork(id) || artworkDir == null) return null;
+        try {
+            File f = new File(artworkDir, id);
+            if (!f.isFile() || !f.getCanonicalFile().getParentFile().equals(artworkDir.getCanonicalFile())) return null;
+            return new WebResourceResponse("image/webp", null, new FileInputStream(f));
+        } catch (IOException | RuntimeException e) { return null; }
+    }
     private boolean importArtwork(Uri uri) {
+        if (artworkDir == null) return false;
         Bitmap bitmap = null; File out = null;
         try {
             if (Build.VERSION.SDK_INT>=28) {
@@ -315,7 +350,7 @@ public class MainActivity extends Activity {
         finally { if(bitmap!=null)bitmap.recycle(); }
     }
     private void removeArtwork(String id) {
-        if(!isCustomArtwork(id))return;
+        if(!isCustomArtwork(id)||artworkDir==null)return;
         worker.execute(()->{File f=new File(artworkDir,id);if(f.isFile()) f.delete();updateArtworkList();});
     }
     public class Bridge {

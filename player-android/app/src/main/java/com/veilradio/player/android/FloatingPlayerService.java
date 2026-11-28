@@ -24,6 +24,8 @@ import java.io.*;
 
 public class FloatingPlayerService extends Service {
     private static final int NOTIFICATION = 1505;
+    private static volatile boolean visible;
+    public static boolean isVisible(){return visible;}
     private WindowManager manager;
     private WindowManager.LayoutParams params;
     private FrameLayout frame;
@@ -123,7 +125,7 @@ public class FloatingPlayerService extends Service {
             int size=v==play?dp(38):dp(30);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(size,size);p.leftMargin=dp(3);row.addView(v,p);
         }
         View rim=new View(this);rim.setBackground(pill(Color.TRANSPARENT,0xdfffffff,22));rim.setClickable(false);frame.addView(rim,new FrameLayout.LayoutParams(-1,-1));
-        manager.addView(frame,params);
+        manager.addView(frame,params);visible=true;
     }
     private void enableDrag(View view){
         view.setOnTouchListener(new View.OnTouchListener(){
@@ -169,6 +171,7 @@ public class FloatingPlayerService extends Service {
         startActivity(new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));stopSelf();
     }
     @Override public void onDestroy(){
+        visible=false;
         timer.removeCallbacksAndMessages(null);
         if(future!=null)MediaController.releaseFuture(future);
         if(frame!=null&&manager!=null){try{manager.removeView(frame);}catch(Exception ignored){}frame=null;}
