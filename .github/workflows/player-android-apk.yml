@@ -7,7 +7,7 @@ on:
       - '.github/workflows/player-android-apk.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -32,7 +32,26 @@ jobs:
       - run: |
           mkdir -p output
           cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Android-1.05.apk
+      - name: Check signing identity and prepare side-by-side installation if needed
+        run: |
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --print-certs output/Veilradio-Android-1.05.apk | tee output/signing.txt
+          if ! grep -qi '12cce6dea17b166ea5587b1f94cbd3b908c36add2652e65a002f0683d97c945e' output/signing.txt; then
+            echo 'The prior preview was signed with a different debug key; building a separate package to preserve that installation.'
+            gradle :app:assembleDebug -PparallelInstall --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Android-1.05-side-by-side.apk
+            "$APKSIGNER" verify output/Veilradio-Android-1.05-side-by-side.apk
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Veilradio-Android-1.05
-          path: player-android/output/Veilradio-Android-1.05.apk
+          path: player-android/output/*.apk
+      - name: Publish layout and floating player update
+        if: github.ref == 'refs/heads/veilradio-player-android'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release view veilradio-player-android-1.05-layout >/dev/null 2>&1; then
+            gh release create veilradio-player-android-1.05-layout output/*.apk --target "$GITHUB_SHA" --title "Veilradio Player Android 1.05 — Layout & Float" --notes "Visual navigation, glass and repeat previews; Veiled skin; immersive fullscreen; custom wallpapers; draggable floating player. Side-by-side APK (if present) installs separately to preserve an older debug-signed installation. Discord publishing is not connected yet." --prerelease --latest=false
+          fi

@@ -12,6 +12,12 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.webkit.*;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.ImageDecoder;
+import android.view.*;
+import android.widget.Toast;
+import java.io.*;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.media3.common.*;
 import androidx.media3.session.*;
@@ -23,7 +29,11 @@ import java.util.concurrent.ExecutorService;
 
 public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
-    private static final int FILES = 31, FOLDER = 32;
+    private static final int FILES = 31, FOLDER = 32, ART = 34;
+    private File artworkDir;
+    private volatile String artworkList = "[]";
+    private boolean waitingOverlay;
+    private String floatArt = "1", floatInk = "dark";
     private WebView web;
     private MediaController player;
     private ListenableFuture<MediaController> future;
@@ -44,13 +54,16 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         getWindow().setStatusBarColor(0xffe4dce0);
         getWindow().setNavigationBarColor(0xffe4dce0);
-        getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        immersive();
+        artworkDir = new File(getFilesDir(), "artwork");
+        artworkDir.mkdirs();
+        updateArtworkList();
         prefs = getSharedPreferences("veilradio", MODE_PRIVATE);
         library = prefs.getString("library", "[]");
         folders = prefs.getString("folders", "[]");
         web = new WebView(this);
         setContentView(web);
-        WebViewAssetLoader loader = new WebViewAssetLoader.Builder().addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
+        WebViewAssetLoader loader = new WebViewAssetLoader.Builder().addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).addPathHandler("/user-art/", new WebViewAssetLoader.InternalStoragePathHandler(this, artworkDir)).build();
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
@@ -148,7 +161,12 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
         if (result!=RESULT_OK || data==null) return;
-        if(request==FOLDER && data.getData()!=null) {
+        if(request==ART) {
+            List<Uri> uris = new ArrayList<>();
+            if(data.getClipData()!=null) for(int j=0;j<data.getClipData().getItemCount();j++) uris.add(data.getClipData().getItemAt(j).getUri());
+            else if(data.getData()!=null) uris.add(data.getData());
+            worker.execute(()->{int count=0;for(Uri u:uris)if(importArtwork(u))count++;updateArtworkList();final int added=count;runOnUiThread(()->Toast.makeText(this,added>0?added+" image(s) added":"Could not open image",Toast.LENGTH_SHORT).show());});
+        } else if(request==FOLDER && data.getData()!=null) {
             Uri uri=data.getData(); persist(uri); JSONArray f=array(folders);
             boolean exists=false; for(int j=0;j<f.length();j++) if(uri.toString().equals(f.optString(j))) exists=true;
             if(!exists) f.put(uri.toString());
@@ -212,7 +230,99 @@ public class MainActivity extends Activity {
             }
         }
     }
+    private void immersive() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
+    }
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) immersive();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        immersive();
+        if (waitingOverlay) {
+            waitingOverlay = false;
+            if (Settings.canDrawOverlays(this)) launchFloating();
+            else Toast.makeText(this,"Allow display over other apps to use floating mode.",Toast.LENGTH_LONG).show();
+        } else stopService(new Intent(this,FloatingPlayerService.class));
+    }
+    private void requestFloating(String artwork, String ink) {
+        floatArt = artwork; floatInk = ink;
+        if (Settings.canDrawOverlays(this)) { launchFloating(); return; }
+        waitingOverlay = true;
+        try {
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:"+getPackageName())));
+        } catch (Exception e) {
+            waitingOverlay = false;
+            Toast.makeText(this,"Floating permission is unavailable on this device.",Toast.LENGTH_LONG).show();
+        }
+    }
+    private void launchFloating() {
+        try {
+            Intent i = new Intent(this,FloatingPlayerService.class).putExtra("art",floatArt).putExtra("ink",floatInk);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+            moveTaskToBack(true);
+        } catch (Exception e) { Toast.makeText(this,"Could not start floating player.",Toast.LENGTH_SHORT).show(); }
+    }
+    private void chooseArtwork() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+        startActivityForResult(i,ART);
+    }
+    private static boolean isCustomArtwork(String id) {
+        return id != null && id.matches("u-[a-z0-9-]+\\.webp");
+    }
+    private void updateArtworkList() {
+        JSONArray a = new JSONArray();
+        if (artworkDir != null) {
+            String[] names = artworkDir.list((dir,name)->isCustomArtwork(name));
+            if(names!=null){Arrays.sort(names);for(String name:names)a.put(name);}
+        }
+        artworkList = a.toString();
+    }
+    private boolean importArtwork(Uri uri) {
+        Bitmap bitmap = null; File out = null;
+        try {
+            if (Build.VERSION.SDK_INT>=28) {
+                bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),uri),(decoder,info,source)->{
+                    int w=info.getSize().getWidth(),h=info.getSize().getHeight();
+                    float scale=Math.min(1f,1600f/Math.max(w,h));
+                    decoder.setTargetSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                });
+            } else {
+                BitmapFactory.Options opts = new BitmapFactory.Options();opts.inJustDecodeBounds=true;
+                try(InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,opts);}
+                opts.inSampleSize=1;while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>1600)opts.inSampleSize*=2;
+                opts.inJustDecodeBounds=false;
+                try(InputStream in=getContentResolver().openInputStream(uri)){bitmap=BitmapFactory.decodeStream(in,null,opts);}
+            }
+            if(bitmap==null)return false;
+            out = new File(artworkDir,"u-"+System.currentTimeMillis()+"-"+UUID.randomUUID()+".webp");
+            try(FileOutputStream stream=new FileOutputStream(out)){if(!bitmap.compress(Bitmap.CompressFormat.WEBP,90,stream))throw new IOException("Image encoding failed");}
+            return true;
+        } catch(Exception e) { if(out!=null)out.delete();return false; }
+        finally { if(bitmap!=null)bitmap.recycle(); }
+    }
+    private void removeArtwork(String id) {
+        if(!isCustomArtwork(id))return;
+        worker.execute(()->{File f=new File(artworkDir,id);if(f.isFile()) f.delete();updateArtworkList();});
+    }
     public class Bridge {
+        @JavascriptInterface public String customArt(){return artworkList;}
+        @JavascriptInterface public void importArt(){runOnUiThread(()->chooseArtwork());}
+        @JavascriptInterface public void deleteArt(String id){removeArtwork(id);}
+        @JavascriptInterface public void floatPlayer(String art,String ink){runOnUiThread(()->requestFloating(art,ink));}
         @JavascriptInterface public String library(){return library;}
         @JavascriptInterface public String folders(){return folders;}
         @JavascriptInterface public String state(){return state;}

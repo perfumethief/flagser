@@ -3,10 +3,11 @@ android {
     namespace 'com.veilradio.player.android'
     compileSdk 35
     defaultConfig {
-        applicationId 'com.veilradio.player.android'
+        applicationId (project.hasProperty('parallelInstall') ? 'com.veilradio.player.android.next' : 'com.veilradio.player.android')
+        manifestPlaceholders = [appLabel: project.hasProperty('parallelInstall') ? 'veilradio. new' : 'veilradio.']
         minSdk 24
         targetSdk 34
-        versionCode 105
+        versionCode 106
         versionName '1.05'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

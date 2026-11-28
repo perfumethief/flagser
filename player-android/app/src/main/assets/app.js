@@ -4,7 +4,7 @@ const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 const native=(fn,...args)=>{try{return bridge?.[fn](...args)}catch(e){console.warn(fn,e)}};
 const parse=(str,fallback)=>{try{return JSON.parse(str)}catch{return fallback}};
 let settings=Object.assign({skin:'original',nav:'capsule',glass:'horizon',repeat:'brackets',ink:'dark',art:0,experimental:false,streaming:false,last:'layout',discord:'1575781282145632357'},read('settings',{}));
-let playlists=read('playlists',[]), tracks=[], state={}, telegram={}, folders=[], tab='player', sub='all', detail=null, query='', art=1, lastTrack='', previousLibrary='', previousFolders='', previousScan=false, seeking=false, toastTimer;
+let customArts=[],previousArtList='',playlists=read('playlists',[]), tracks=[], state={}, telegram={}, folders=[], tab='player', sub='all', detail=null, query='', art=1, lastTrack='', previousLibrary='', previousFolders='', previousScan=false, seeking=false, toastTimer;
 const skins={original:'Original veil',petal:'Petal cabinet',spine:'Spine',obsidian:'Obsidian',pearl:'Pearl',datum:'Datum',iris:'Iris',veiled:'Veiled'};
 const navs={capsule:'Current capsule',trace:'Upper trace',underscore:'Underscore',frame:'Veil frame',signal:'Signal',glyphs:'Glyphs',horizon:'Horizon',keys:'Outline keys',brackets:'Brackets'};
 const glasses={horizon:'True Horizon',ice:'Ice sheet',clear:'Crystal clear',milk:'Milk glass',grey:'Grey veil',mist:'Mist'};
@@ -14,8 +14,10 @@ function btn(label,fn,cls=''){const e=node('button',cls,label);e.type='button';e
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2100)}
 function persist(){save('settings',settings);applySettings()}
 function applySettings(){shell.dataset.skin=settings.skin;shell.dataset.nav=settings.nav;shell.dataset.glass=settings.glass;$('repeat').dataset.repeat=settings.repeat;shell.style.setProperty('--player-ink',settings.ink==='white'?'#fff':settings.ink==='black'?'#111014':'#403843');applyArt();renderNav()}
-function applyArt(){const i=settings.art||art;const url='url("art/'+i+'.webp")';$('art').style.backgroundImage=url;shell.style.setProperty('--cover',url)}
-function renderNav(){const list=['player','playlists',...(settings.experimental?['expemode']:[]),...(settings.streaming?['streaming']:[]),'settings'];$('nav').replaceChildren(...list.map(t=>btn(t.toUpperCase(),()=>show(t),t===tab?'active':'')))}
+function artworkList(){return [1,2,3,4,5,6,7,...customArts]}
+function artworkUrl(i){return typeof i==='number'?'art/'+i+'.webp':/^(u-[a-z0-9-]+\.webp)$/.test(i)?'/user-art/'+i:'art/1.webp'}
+function applyArt(){const i=settings.art||art;const url='url("'+artworkUrl(i)+'")';$('art').style.backgroundImage=url;shell.style.setProperty('--cover',url)}
+function renderNav(){const list=['player','playlists',...(settings.experimental?['expemode']:[]),...(settings.streaming?['streaming']:[]),'settings'];$('nav').replaceChildren(...list.map(t=>btn(t.toUpperCase(),()=>show(t),'nav-item'+(t===tab?' active':''))))}
 function show(t){if(!$(t))return;tab=t;shell.dataset.tab=t;for(const p of document.querySelectorAll('.page'))p.hidden=p.id!==t;renderNav();if(t==='playlists')renderLibrary();if(t==='settings')renderSettings()}
 const secs=ms=>{let s=Math.floor(Math.max(0,ms||0)/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 function current(){return tracks.find(t=>t.id===state.id)||{title:state.title||'your music.',artist:state.artist||'a softer listening room'}}
@@ -24,13 +26,14 @@ function playList(list,id){if(!state.ready){toast('Playback starting. Try again.
 function togglePlay(){if(!state.id&&tracks.length)playList(tracks,tracks[0].id);else if(!tracks.length)show('playlists');else native('toggle')}
 const PLAY='<svg viewBox="0 0 24 24"><path d="m9 5 12 7-12 7Z"/></svg>', PAUSE='<svg viewBox="0 0 24 24"><path d="M8 5h3v14H8zM15 5h3v14h-3z"/></svg>';
 function refresh(){
- const lib=native('library')||'[]', fd=native('folders')||'[]';
+ const lib=native('library')||'[]', fd=native('folders')||'[]', custom=native('customArt')||'[]';
+ if(custom!==previousArtList){previousArtList=custom;customArts=parse(custom,[]).filter(i=>typeof i==='string'&&/^u-[a-z0-9-]+\.webp$/.test(i));const list=artworkList();if(settings.art&&!list.includes(settings.art)){settings.art=0;save('settings',settings)}if(!list.includes(art))art=1;applyArt();if(tab==='settings'&&settings.last==='look'){const y=$('settings').scrollTop;renderSettings();$('settings').scrollTop=y}}
  if(lib!==previousLibrary){previousLibrary=lib;tracks=parse(lib,[]);if(tab==='playlists')renderLibrary()}
  if(fd!==previousFolders){previousFolders=fd;folders=parse(fd,[]);if(tab==='playlists'&&sub==='import')renderLibrary()}
  state=parse(native('state'),{});telegram=parse(native('telegram'),{});
  if(previousScan!==!!state.scanning){previousScan=!!state.scanning;if(tab==='playlists')renderLibrary();if(!previousScan)toast('Library synced')}
  const t=current();$('title').textContent=t.title;$('artist').textContent=t.artist||'';$('compactTitle').textContent=state.id?[t.artist,t.title].filter(Boolean).join(' — '):'veilradio.';
- if(state.id&&state.id!==lastTrack){if(lastTrack&&!settings.art){art=art%7+1;applyArt()}lastTrack=state.id;if(tab==='playlists')updatePlayingRows()}
+ if(state.id&&state.id!==lastTrack){if(lastTrack&&!settings.art){const list=artworkList();art=list[(list.indexOf(art)+1)%list.length];applyArt()}lastTrack=state.id;if(tab==='playlists')updatePlayingRows()}
  $('play').innerHTML=state.playing?PAUSE:PLAY;$('play').setAttribute('aria-label',state.playing?'Pause':'Play');$('cplay').textContent=state.playing?'Ⅱ':'▶';
  if(!seeking){$('seek').max=Math.max(1,state.duration||1);$('seek').value=state.position||0;$('elapsed').textContent=secs(state.position);$('total').textContent=secs(state.duration)}
  $('repeat').classList.toggle('on',!!state.repeat);$('repeat').setAttribute('aria-pressed',!!state.repeat);$('shuffle').classList.toggle('on',!!state.shuffle);$('shuffle').setAttribute('aria-pressed',!!state.shuffle);
@@ -71,12 +74,43 @@ function editSong(t){modal('VEILRADIO / LOCAL METADATA','edit song.',(body,foot)
 function songActions(t,p){modal('VEILRADIO / LOCAL ARCHIVE',t.title,(body,foot)=>{body.append(btn('EDIT METADATA',()=>editSong(t)));if(p)body.append(btn('REMOVE FROM PLAYLIST',()=>{p.ids=p.ids.filter(id=>id!==t.id);close();playlistSave()}));for(const pl of playlists.filter(x=>x!==p))body.append(btn('+ '+pl.name,()=>{if(!pl.ids.includes(t.id))pl.ids.push(t.id);close();playlistSave();toast('Added to '+pl.name)}));foot.append(btn('DONE',close))})}
 function toggleSetting(card,label,k){let row=node('label','',label), check=node('input');check.type='checkbox';check.checked=!!settings[k];check.onchange=()=>{settings[k]=check.checked;persist()};row.append(check);card.append(row)}
 function selector(card,label,key,values){let row=node('label','',label), select=node('select');for(const [k,v] of Object.entries(values)){let option=node('option','',v);option.value=k;option.selected=settings[key]===k;select.append(option)}select.onchange=()=>{settings[key]=select.value;persist()};row.append(select);card.append(row)}
+function chooseArtwork(id){const y=$('settings').scrollTop;settings.art=id;persist();renderSettings();$('settings').scrollTop=y}
+function artworkChoice(id,ix){
+ const custom=typeof id==='string',b=btn(String(ix+1).padStart(2,'0'),()=>{if(!b._longPressed)chooseArtwork(id);b._longPressed=false},'art-choice'+(settings.art===id?' active':'')+(custom?' custom':''));
+ b.style.backgroundImage='url("'+artworkUrl(id)+'")';b.setAttribute('aria-label',custom?'Your image '+(ix-6):'Original artwork '+id);
+ if(custom){let timer=null,x=0,y=0;const cancel=()=>{clearTimeout(timer);timer=null};const remove=()=>{cancel();if(b._longPressed)return;b._longPressed=true;native('deleteArt',id);toast('Image removed')};b.addEventListener('pointerdown',e=>{b._longPressed=false;x=e.clientX;y=e.clientY;cancel();timer=setTimeout(remove,650)});b.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-x)+Math.abs(e.clientY-y)>12)cancel()});for(const ev of ['pointerup','pointercancel','pointerleave'])b.addEventListener(ev,cancel);b.addEventListener('contextmenu',e=>{e.preventDefault();remove()})}
+ return b
+}
+function stylePicker(pane,title,key,values){
+ const card=node('div','setting');card.append(node('h2','',title));
+ const grid=node('div','choice-grid '+(key==='nav'?'nav-grid':key==='glass'?'glass-grid':'repeat-grid'));
+ for(const [value,label] of Object.entries(values)){
+  const selected=settings[key]===value,b=btn('',()=>{const y=$('settings').scrollTop;settings[key]=value;persist();renderSettings();$('settings').scrollTop=y},'style-choice'+(selected?' active':''));
+  b.setAttribute('aria-pressed',String(selected));b.setAttribute('aria-label',label);
+  const sample=node('div','style-sample'+(key==='repeat'?' repeat-sample':''));
+  sample.setAttribute('aria-hidden','true');
+  if(key==='repeat'){
+   for(const pressed of [false,true]){
+    const row=node('span','repeat-row'), pill=node('span','repeat-visual'+(pressed?' on':''),'REPEAT');
+    pill.dataset.repeat=value;row.append(node('span','repeat-state',pressed?'ON':'OFF'),pill);sample.append(row)
+   }
+  }else{
+   sample.dataset.nav=key==='nav'?value:'capsule';
+   sample.dataset.glass=key==='glass'?value:settings.glass;
+   const mock=node('div','nav-visual');
+   for(const name of ['PLAYER','PLAYLISTS','SETTINGS'])mock.append(node('span','nav-item'+(name==='PLAYER'?' active':''),name));
+   sample.append(mock)
+  }
+  b.append(sample,node('span','choice-name',label.toUpperCase()));grid.append(b)
+ }
+ card.append(grid);pane.append(card)
+}
 function renderSettings(){let pane=$('settingsPane');pane.replaceChildren();document.querySelectorAll('[data-setting]').forEach(e=>e.classList.toggle('active',e.dataset.setting===settings.last));
  if(settings.last==='layout'){let card=node('div','setting');card.append(node('h2','','player layouts.'));let grid=node('div','swatches');for(const [key,label] of Object.entries(skins)){let b=btn('',()=>{settings.skin=key;persist();renderSettings()},'skin-card'+(key===settings.skin?' active':''));
- let thumb=node('span','thumb '+key,'Nameless');thumb.append(node('small','','‹     ▶     ›'));b.append(thumb,node('span','',label.toUpperCase()));grid.append(b)}card.append(grid);pane.append(card);
- let n=node('div','setting');n.append(node('h2','','navigation.'));selector(n,'NAV BAR','nav',navs);selector(n,'NAV BAR BG','glass',glasses);selector(n,'REPEAT ACTIVE','repeat',repeatStyles);pane.append(n);
- let f=node('div','setting');f.append(node('h2','','features.'));toggleSetting(f,'EXPERIMENTAL', 'experimental');toggleSetting(f,'STREAMING','streaming');f.append(btn('ENABLE MEDIA NOTIFICATIONS',()=>native('notifications')));pane.append(f)
- }else if(settings.last==='look'){let card=node('div','setting');card.append(node('h2','','visual library.'));selector(card,'FONT COLOUR','ink',{white:'White',dark:'Dark grey',black:'Black'});let grid=node('div','swatches');grid.append(btn('ROTATE / 07',()=>{settings.art=0;persist();renderSettings()},'art-choice'+(!settings.art?' active':'')));for(let i=1;i<=7;i++){let b=btn('0'+i,()=>{settings.art=i;persist();renderSettings()},'art-choice'+(settings.art===i?' active':''));b.style.backgroundImage='url(art/'+i+'.webp)';grid.append(b)}card.append(grid);pane.append(card)
+ let thumb=node('span','thumb '+key,'Nameless');const controls=node('small');if(key==='veiled'){for(const symbol of ['‹','▶','›'])controls.append(node('span','',symbol))}else controls.textContent='‹     ▶     ›';thumb.append(controls);b.append(thumb,node('span','',label.toUpperCase()));grid.append(b)}card.append(grid);pane.append(card);
+ stylePicker(pane,'navigation.', 'nav', navs);stylePicker(pane,'nav bar glass.', 'glass', glasses);stylePicker(pane,'repeat pressed.', 'repeat', repeatStyles);
+ let f=node('div','setting');f.append(node('h2','','features.'));toggleSetting(f,'EXPERIMENTAL', 'experimental');toggleSetting(f,'STREAMING','streaming');f.append(btn('FLOAT OVER APPS',floatPlayer),node('p','note','Show the compact player above other apps. Android will ask for display-over-apps permission.'),btn('ENABLE MEDIA NOTIFICATIONS',()=>native('notifications')));pane.append(f)
+ }else if(settings.last==='look'){let card=node('div','setting');card.append(node('h2','','visual library.'));selector(card,'FONT COLOUR','ink',{white:'White',dark:'Dark grey',black:'Black'});let grid=node('div','swatches');grid.append(btn('ROTATE / '+String(artworkList().length).padStart(2,'0'),()=>chooseArtwork(0),'art-choice'+(!settings.art?' active':'')),btn('+ YOUR IMAGES',()=>native('importArt'),'art-choice add-art'));for(const [ix,i] of artworkList().entries()){let b=artworkChoice(i,ix);grid.append(b)}card.append(grid,node('p','note','Hold one of your own images to remove it. Original artwork cannot be deleted.'));pane.append(card)
  }else{let card=node('div','setting');card.append(node('h2','','discord presence.'),node('p','note','Android Rich Presence is not connected yet. The Discord Social SDK must be integrated before Veilradio can publish activity.'));
  let input=field(settings.discord,'Discord application ID');input.onchange=()=>{settings.discord=input.value.trim();persist()};card.append(input);pane.append(card);
  let tg=node('div','setting');tg.append(node('h2','','telegram.'),node('p','note','Optional notification access lets Veilradio detect Telegram music via Android media sessions. We do not read chat messages. Nothing is sent to Discord yet.'));let status=node('p','note','Not connected');status.id='telegramStatus';tg.append(status,btn('OPEN NOTIFICATION ACCESS',()=>native('telegramPermission')));pane.append(tg)
@@ -86,9 +120,11 @@ document.querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{sub=b.dataset.
 $('play').onclick=$('cplay').onclick=togglePlay;$('next').onclick=$('cnext').onclick=()=>native('next');$('previous').onclick=$('cprev').onclick=()=>native('previous');$('title').onclick=$('compactTitle').onclick=spotify;
 $('repeat').onclick=()=>native('repeat',!state.repeat);$('shuffle').onclick=()=>native('shuffle',!state.shuffle);
 $('seek').onpointerdown=()=>seeking=true;$('seek').oninput=()=>{$('elapsed').textContent=secs(+$('seek').value);seeking=true};$('seek').onchange=()=>{native('seek',+$('seek').value);seeking=false};$('seek').onpointercancel=()=>seeking=false;
-$('more').onclick=()=>{shell.classList.add('compact-mode');$('compact').hidden=false};$('expand').onclick=()=>{shell.classList.remove('compact-mode');$('compact').hidden=true};
+function floatPlayer(){if(bridge){native('floatPlayer',String(settings.art||art),settings.ink);return}shell.classList.add('compact-mode');$('compact').hidden=false}
+$('more').onclick=floatPlayer;$('expand').onclick=()=>{shell.classList.remove('compact-mode');$('compact').hidden=true};
 $('discord').onclick=()=>{settings.last='sharing';persist();show('settings')};
 $('volume').oninput=()=>{$('volumeLabel').textContent=$('volume').value+'%';native('volume',+$('volume').value/100)};$('bluetooth').onclick=()=>native('audioSettings');
 function fx(){let speed=+$('speed').value,pitch=+$('pitch').value;$('speedLabel').textContent=speed.toFixed(2)+'×';$('pitchLabel').textContent=pitch+' ST';native('effects',speed,Math.pow(2,pitch/12))};$('speed').oninput=$('pitch').oninput=fx;$('resetFx').onclick=()=>{$('speed').value=1;$('pitch').value=0;fx()};
 $('loopA').onclick=()=>{if(state.id)native('loop',state.position,-1)};$('loopB').onclick=()=>{if(state.a>=0&&state.position>state.a)native('loop',state.a,state.position);else toast('Set A before B')};$('loopClear').onclick=()=>native('loop',-1,-1);
+document.addEventListener('contextmenu',e=>{if(!e.target.closest('input:not([type=range]),textarea'))e.preventDefault()});
 applySettings();show('player');refresh();setInterval(refresh,450);
