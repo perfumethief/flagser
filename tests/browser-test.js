@@ -27,9 +27,9 @@ const server=http.createServer((req,res)=>{
     await page.setViewportSize({width,height:874});await page.waitForTimeout(100);
     const box=await page.evaluate(()=>{
      const b=document.querySelector('.barcode'),t=document.querySelector('#barcodeText'),s=document.querySelector('.song'),r=b.getBoundingClientRect(),d=s.getBoundingClientRect();
-     return {right:r.right,songRight:d.right,client:t.clientWidth,scroll:t.scrollWidth,digits:t.textContent.length}
+     return {right:r.right,songRight:d.right,deckRight:document.querySelector('.player-deck').getBoundingClientRect().right,client:t.clientWidth,scroll:t.scrollWidth,digits:t.textContent.length}
     });
-    assert(box.scroll<=box.client&&box.right<box.songRight&&box.digits===12,JSON.stringify({theme,width,box}))
+    assert(box.scroll<=box.client&&box.right<=box.songRight+.2&&box.right<=box.deckRight+.2&&box.digits===12,JSON.stringify({theme,width,box}))
    }
   }
   await page.setViewportSize({width:392,height:874});

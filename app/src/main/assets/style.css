@@ -370,3 +370,8 @@ h1,h2,.preview-heading,.song-kicker,.eyebrow{color:var(--heading-color,var(--ink
  #shell[data-theme=botanical] .song{animation:none;transform:rotate(-1deg);will-change:auto}
 }
 @media(max-height:620px){#shell[data-theme=botanical] .player-deck{gap:16px}}
+
+#shell[data-theme=botanical] .song .title{color:var(--title-color,#352c40)}
+#shell[data-theme=botanical] #artist{color:var(--artist-color,#352c40)}
+/* Canvas projection is the optional special treatment; its viewport-mapped emitters require a still surface. */
+#shell[data-theme=botanical][data-title-type=projection] .song{animation:none;transform:none;will-change:auto}
