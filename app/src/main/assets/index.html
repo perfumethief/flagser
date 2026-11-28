@@ -3,7 +3,7 @@
 <body><main id="shell" data-tab="player" data-theme="thermal">
   <div id="art" aria-hidden="true"></div><div id="wash" aria-hidden="true"></div><canvas id="specimen" aria-hidden="true"></canvas>
   <header><button class="wordmark" id="logo" aria-label="Player">veilradio.</button><div class="header-right"><button class="discord" id="discord">DISCORD / OFF</button><button id="more" aria-label="Floating player">•</button></div></header>
-  <section id="player" class="page"><div class="register"><span>HERMETIC / LOCAL</span><span>OPTICAL PLATE / 01</span></div>
+  <section id="player" class="page"><div class="register"><span id="registerMode">HERMETIC / LOCAL</span><span id="registerPlate">OPTICAL PLATE / 01</span></div>
     <div class="player-deck"><div class="song">
       <div class="song-kicker"><span class="label-name">veilradio. / accession</span><span class="console-name">veilradio:/audio$ now_playing</span><span id="accession">ID —</span></div>
       <div class="repeat-notch"><button id="repeat" aria-pressed="false"><i class="signal-dot"></i><span>REPEAT</span><span class="repeat-state"></span></button></div>
@@ -14,7 +14,7 @@
     <div class="seek"><div class="times"><span id="elapsed">00:00</span><span id="total">00:00</span></div><input id="seek" type="range" min="0" max="1" value="0" aria-label="Playback position"><div class="ticks" aria-hidden="true"></div></div></div></div>
   </section>
   <section id="playlists" class="page archive" hidden><div class="document"><p class="eyebrow">VEILRADIO / PRIVATE COLLECTION</p><h1>archive.</h1><div class="subnav"><button data-sub="playlists">PLAYLISTS</button><button data-sub="all">ALL SONGS</button><button data-sub="unsorted">UNSORTED</button><button data-sub="import">IMPORT</button></div><div id="libraryPane"></div></div></section>
-  <section id="settings" class="page archive" hidden><div class="document"><p class="eyebrow">CONFIG / PERSONAL INSTRUMENT</p><h1>settings.</h1><div class="subnav" id="settingsTabs"><button data-setting="layout">LAYOUT</button><button data-setting="look">LOOKS</button><button data-setting="audio">AUDIO</button><button data-setting="sharing">SHARING</button></div><div id="settingsPane"></div></div></section>
+  <section id="settings" class="page archive" hidden><div class="document"><p class="eyebrow">CONFIG / PERSONAL INSTRUMENT</p><h1>settings.</h1><div class="subnav" id="settingsTabs"><button data-setting="layout">LAYOUT</button><button data-setting="look">LOOKS</button><button data-setting="type">TYPE</button><button data-setting="audio">AUDIO</button><button data-setting="sharing">SHARING</button></div><div id="settingsPane"></div></div></section>
   <nav id="nav" aria-label="Main navigation"></nav>
   <div id="compact" hidden><button id="compactTitle" class="compactTitle"></button><button id="cprev" aria-label="Previous">‹</button><button id="cplay" aria-label="Play">▶</button><button id="cnext" aria-label="Next">›</button><button id="expand" aria-label="Expand">⛶</button></div>
   <div id="toast" role="status"></div><dialog id="dialog"><form method="dialog"><div class="dialog-head"><p id="dialogKicker" class="eyebrow">VEILRADIO / ARCHIVE</p><button value="cancel" aria-label="Close">×</button></div><h2 id="dialogTitle"></h2><div id="dialogBody"></div><div id="dialogFooter"></div></form></dialog>

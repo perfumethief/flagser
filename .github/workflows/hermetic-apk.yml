@@ -22,24 +22,44 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+      - name: Run interface tests
+        run: |
+          node --check app/src/main/assets/app.js
+          node tests/specimen-test.js
       - run: gradle :app:assembleDebug --no-daemon
       - name: Verify and package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          mkdir -p output
-          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.05.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose output/Veilradio-Hermetic-1.05.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging output/Veilradio-Hermetic-1.05.apk > output/badging.txt
-          sed -n '1,12p' output/badging.txt
+          mkdir -p output previous
+          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.05-refined.apk
+          SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.05-refined.apk
+          gh release download veilradio-hermetic-1.05 -p Veilradio-Hermetic-1.05.apk -D previous
+          old=$("$SIGNER" verify --print-certs previous/Veilradio-Hermetic-1.05.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          new=$("$SIGNER" verify --print-certs output/Veilradio-Hermetic-1.05-refined.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          if [[ -z "$old" || -z "$new" || "$old" != "$new" ]]; then
+            echo "Preview signing certificates differ. Building side-by-side edition to preserve existing app and data."
+            gradle :app:assembleDebug -PparallelInstall --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.05-refined-side-by-side.apk
+            "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.05-refined-side-by-side.apk
+          else
+            echo "Preview signing certificates match; the regular APK can update the previous release."
+          fi
+          for f in output/*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$f" | sed -n '1,12p'
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: Veilradio-Hermetic-1.05
-          path: output/Veilradio-Hermetic-1.05.apk
-      - name: Publish first experimental Hermetic APK
+          name: Veilradio-Hermetic-1.05-refined
+          path: output/*.apk
+      - name: Publish refined Hermetic APK
         if: github.ref == 'refs/heads/veilradio-hermetic'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if ! gh release view veilradio-hermetic-1.05 >/dev/null 2>&1; then
-            gh release create veilradio-hermetic-1.05 output/Veilradio-Hermetic-1.05.apk --target "$GITHUB_SHA" --title "Veilradio Hermetic 1.05 — first preview" --notes "Independent Android app. Thermal Archive and Command Console. Signed preview APK. Original Veilradio app remains untouched. Device QA is pending." --prerelease --latest=false
+          if ! gh release view veilradio-hermetic-1.05-refined >/dev/null 2>&1; then
+            gh release create veilradio-hermetic-1.05-refined output/*.apk --target "$GITHUB_SHA" --title "Veilradio Hermetic 1.05 — refined preview" --notes "Six skins, edge-to-edge display, individual typography, custom font imports, in-app motion and floating layout selectors, skin-aware floating player. If the side-by-side asset is present, use it to avoid a signature conflict with the first preview; the original app and its data remain installed. Device QA is pending." --prerelease --latest=false
           fi

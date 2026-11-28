@@ -59,8 +59,8 @@
    if(animate&&now-lastFrame<1000/fps){frame=requestAnimationFrame(draw);return}
    lastFrame=now;clear();
    const t=(now-started)/1000, baseZoom=Number(config.zoom)||2.8, opacity=(Number(config.opacity)||0)/100;
-   const dark=shell.dataset.theme==='terminal', ink=dark?'#e2fff1':'#18392e';
-   ctx.lineWidth=.65;ctx.font='10px Index, monospace';ctx.strokeStyle=ink;ctx.fillStyle=ink;
+   const ink=config.ink||(shell.dataset.theme==='terminal'?'#e2fff1':'#18392e');
+   ctx.lineWidth=.65;ctx.font='10px '+(config.font||'Index')+', monospace';ctx.strokeStyle=ink;ctx.fillStyle=ink;
    const states=items.map((r,i)=>{
      let wave=animate?Math.sin(t*(dynamic?.85:.35)+r.phase):0;
      let wave2=animate?Math.cos(t*(dynamic?.65:.27)+r.phase):0;

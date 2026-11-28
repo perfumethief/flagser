@@ -3,18 +3,57 @@ const $=s=>document.getElementById(s), shell=$('shell'), bridge=window.Native;
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}, save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 const native=(fn,...args)=>{try{return bridge?.[fn](...args)}catch(e){console.warn(fn,e)}};
 const parse=(str,fallback)=>{try{return JSON.parse(str)}catch{return fallback}};
-let settings=Object.assign({theme:'thermal',art:8,themeArt:{thermal:8,terminal:10},mapEnabled:true,mapMotion:'subtle',mapCount:3,mapZoom:2.8,mapOpacity:78,last:'look',discord:'1575781282145632357'},read('settings',{}));
+let settings=Object.assign({theme:'thermal',art:8,themeArt:{thermal:8,terminal:10},mapEnabled:true,mapMotion:'subtle',mapCount:3,mapZoom:2.8,mapOpacity:78,last:'look',titleFont:'skin',artistFont:'skin',headingFont:'skin',floatingStyle:'strip',discord:'1575781282145632357'},read('settings',{}));
 let customArts=[],previousArtList='',playlists=read('playlists',[]),tracks=[],state={},telegram={},folders=[],tab='player',sub='all',detail=null,query='',art=8,lastTrack='',previousLibrary='',previousFolders='',previousScan=false,seeking=false,toastTimer;
-const themes={thermal:'Thermal archive',terminal:'Command console'};
+const themeSpecs={
+ thermal:{name:'Thermal archive',art:8,plate:'OPTICAL PLATE / 01',title:'faded',artist:'dry',heading:'faded',dark:false,ink:'#26372d',paper:'#f4f2e0'},
+ terminal:{name:'Command console',art:10,plate:'AUDIO TERMINAL / 02',title:'faded',artist:'dry',heading:'faded',dark:true,ink:'#ddf5e7',paper:'#071e1b'},
+ tube:{name:'Tube label',art:8,plate:'HYAL / 03',title:'iso',artist:'index',heading:'iso',dark:false,ink:'#18382b',paper:'#f6f3e2'},
+ botanical:{name:'Botanical voucher',art:9,plate:'HERBARIUM / 04',title:'optical',artist:'dry',heading:'optical',dark:false,ink:'#353241',paper:'#f0e8ee'},
+ instrument:{name:'ISO instrument',art:10,plate:'MIGRATIO / 05',title:'iso',artist:'index',heading:'iso',dark:true,ink:'#e5f0e9',paper:'#132d30'},
+ phosphor:{name:'Phosphor trace',art:11,plate:'VITREUM / 06',title:'phosphor',artist:'index',heading:'iso',dark:true,ink:'#c9fff0',paper:'#061b17'}
+};
+const themes=Object.fromEntries(Object.entries(themeSpecs).map(([k,v])=>[k,v.name]));
+const typography={
+ skin:{name:'Skin default',family:null,file:null,desc:'The typeface curated for this visual family'},
+ faded:{name:'Faded Veilwriter',family:'Veilwriter',file:'fonts/Veilwriter-Faded.ttf',desc:'Soft, weathered thermal impression'},
+ dry:{name:'Dry Veilwriter',family:'VeilwriterDry',file:'fonts/Veilwriter-Dry.ttf',desc:'Clean archive typewriter'},
+ index:{name:'Veil Index',family:'Index',file:'fonts/Veil-Index-Regular.otf',desc:'Precision specimen annotations'},
+ iso:{name:'ISO Optical / HYAL',family:'ISOOptical',file:'fonts/Veilradio-ISO-Optical.otf',desc:'Precision-engineering letterforms'},
+ phosphor:{name:'Phosphor Matrix',family:'PhosphorMatrix',file:'fonts/Veilradio-Phosphor-Matrix.otf',desc:'Luminous vector dot matrix'},
+ optical:{name:'Optical Serif',family:'Optical',file:'Optical.otf',desc:'The original delicate editorial serif'},
+ wire:{name:'Wire Veil',family:'WireVeil',file:'fonts/WireVeil-Regular.otf',desc:'Fluid technological letterforms'},
+ aqua:{name:'Aqua Cell',family:'AquaCell',file:'fonts/AquaCell-Regular.otf',desc:'Liquid, cellular forms'}
+};
+let previousFonts='';
+function syncCustomFonts(){
+ const raw=native('customFonts')||'[]';if(raw===previousFonts)return false;previousFonts=raw;
+ for(const f of parse(raw,[])){
+  if(!f||typeof f.id!=='string'||!/^f-[a-z0-9-]+\.(otf|ttf)$/.test(f.id)||typeof f.name!=='string'||typography[f.id])continue;
+  const family='Imported'+f.id.replace(/[^a-z0-9]/gi,'');let file='user-font/'+f.id;
+  typography[f.id]={name:f.name,family,file,desc:'Imported type specimen'};
+  try{const face=new FontFace(family,'url("/'+file+'")');document.fonts.add(face);face.load().then(()=>{window.Specimen.layout()}).catch(()=>{})}catch(e){}
+ }
+ return true;
+}
+const roleKey={title:'titleFont',artist:'artistFont',heading:'headingFont'};
+const activeTheme=()=>themeSpecs[settings.theme]||themeSpecs.thermal;
+const roleFont=role=>typography[settings[roleKey[role]]]?.family?settings[roleKey[role]]:activeTheme()[role];
+function applyTypography(){
+ for(const role of Object.keys(roleKey)){
+  const f=typography[roleFont(role)];shell.style.setProperty('--'+role+'-font',f.family+', Index, sans-serif');
+ }
+}
 const artworkNames={1:'Iridescent veil',2:'Botanical plate',3:'Rose specimen',4:'Silken membrane',5:'Petal study',6:'Green dew',7:'Petal blur',8:'HYAL',9:'ENVELOPPE',10:'MIGRATIO',11:'VITREUM'};
 const node=(tag,cls,txt)=>{let e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 function btn(label,fn,cls=''){const e=node('button',cls,label);e.type='button';e.onclick=fn;return e}
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2100)}
 function persist(){save('settings',settings);applySettings()}
-function applySettings(){shell.dataset.theme=Object.prototype.hasOwnProperty.call(themes,settings.theme)?settings.theme:'thermal';applyArt();renderNav()}
+function applySettings(){if(!themeSpecs[settings.theme])settings.theme='thermal';shell.dataset.theme=settings.theme;shell.dataset.dark=String(activeTheme().dark);shell.dataset.float=settings.floatingStyle;
+ $('registerPlate').textContent=activeTheme().plate;applyTypography();applyArt();renderNav()}
 function artworkList(){return [8,9,10,11,1,2,3,4,5,6,7,...customArts]}
 function artworkUrl(i){return typeof i==='number'?'art/'+i+'.webp':/^(u-[a-z0-9-]+\.webp)$/.test(i)?'/user-art/'+i:'art/8.webp'}
-function applyArt(){const i=settings.art||art,url=artworkUrl(i);$('art').style.backgroundImage='url("'+url+'")';window.Specimen.update(url,{enabled:settings.mapEnabled,motion:settings.mapMotion,count:settings.mapCount,zoom:settings.mapZoom,opacity:settings.mapOpacity})}
+function applyArt(){const i=settings.art||art,url=artworkUrl(i);$('art').style.backgroundImage='url("'+url+'")';window.Specimen.update(url,{enabled:settings.mapEnabled,motion:settings.mapMotion,count:settings.mapCount,zoom:settings.mapZoom,opacity:settings.mapOpacity,ink:activeTheme().dark?'#e2fff1':activeTheme().ink,theme:settings.theme,font:typography[roleFont('heading')].family})}
 function renderNav(){const names={player:'player',playlists:'archive',settings:'settings'};$('nav').replaceChildren(...Object.keys(names).map(t=>btn(names[t],()=>show(t),'nav-item'+(t===tab?' active':''))))}
 function show(t){if(!$(t))return;tab=t;shell.dataset.tab=t;for(const p of document.querySelectorAll('.page'))p.hidden=p.id!==t;renderNav();if(t==='playlists')renderLibrary();if(t==='settings')renderSettings();window.Specimen.layout()}
 const secs=ms=>{let s=Math.floor(Math.max(0,ms||0)/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
@@ -24,6 +63,7 @@ function playList(list,id){if(!state.ready){toast('Playback starting. Try again.
 function togglePlay(){if(!state.id&&tracks.length)playList(tracks,tracks[0].id);else if(!tracks.length)show('playlists');else native('toggle')}
 const PLAY='<svg viewBox="0 0 24 24"><path d="m9 5 12 7-12 7Z"/></svg>', PAUSE='<svg viewBox="0 0 24 24"><path d="M8 5h3v14H8zM15 5h3v14h-3z"/></svg>';
 function refresh(){
+ if(syncCustomFonts()){applyTypography();if(tab==='settings'&&settings.last==='type'&&!$('dialog').open)renderSettingsKeepPosition()}
  const lib=native('library')||'[]', fd=native('folders')||'[]', custom=native('customArt')||'[]';
  if(custom!==previousArtList){previousArtList=custom;customArts=parse(custom,[]).filter(i=>typeof i==='string'&&/^u-[a-z0-9-]+\.webp$/.test(i));const list=artworkList();if(settings.art&&!list.includes(settings.art)){settings.art=0;save('settings',settings)}if(!list.includes(art))art=8;applyArt();if(tab==='settings'&&settings.last==='look'){const y=$('settings').scrollTop;renderSettings();$('settings').scrollTop=y}}
  if(lib!==previousLibrary){previousLibrary=lib;tracks=parse(lib,[]);if(tab==='playlists')renderLibrary()}
@@ -71,7 +111,53 @@ function chooseSongs(p){const selected=new Set(p.ids);modal('VEILRADIO / ADD TO 
 function editSong(t){modal('VEILRADIO / LOCAL METADATA','edit song.',(body,foot)=>{let artist=field(t.artist,'Artist'), title=field(t.title,'Song title');body.append(node('span','eyebrow','ARTIST'),artist,node('span','eyebrow','SONG TITLE'),title,node('p','note','Changes are saved in Veilradio only. Your audio file stays untouched.'));foot.append(btn('CANCEL',close),btn('SAVE',()=>{if(!title.value.trim())return;native('edit',t.id,title.value.trim(),artist.value.trim());close()}))})}
 function songActions(t,p){modal('VEILRADIO / LOCAL ARCHIVE',t.title,(body,foot)=>{body.append(btn('EDIT METADATA',()=>editSong(t)));if(p)body.append(btn('REMOVE FROM PLAYLIST',()=>{p.ids=p.ids.filter(id=>id!==t.id);close();playlistSave()}));for(const pl of playlists.filter(x=>x!==p))body.append(btn('+ '+pl.name,()=>{if(!pl.ids.includes(t.id))pl.ids.push(t.id);close();playlistSave();toast('Added to '+pl.name)}));foot.append(btn('DONE',close))})}
 function toggleSetting(card,label,k){let row=node('label','',label), check=node('input');check.type='checkbox';check.checked=!!settings[k];check.onchange=()=>{settings[k]=check.checked;persist()};row.append(check);card.append(row)}
-function selector(card,label,key,values){let row=node('label','',label), select=node('select');for(const [k,v] of Object.entries(values)){let option=node('option','',v);option.value=k;option.selected=settings[key]===k;select.append(option)}select.onchange=()=>{settings[key]=select.value;persist()};row.append(select);card.append(row)}
+function renderSettingsKeepPosition(){const y=$('settings').scrollTop;renderSettings();$('settings').scrollTop=y}
+function choiceRow(card,label,value,onClick){
+ const row=node('div','choice-row');row.append(node('span','choice-label',label),btn(value+'  ↗',onClick,'choice-trigger'));card.append(row)
+}
+const motionOptions={
+ off:{name:'Still',desc:'Frozen specimens. No motion.'},
+ subtle:{name:'Subtle',desc:'Slow, almost imperceptible optical drift.'},
+ dynamic:{name:'Dynamic',desc:'Brighter movement and changing magnification.'}
+};
+function selectMotion(){
+ modal('HERMETIC / SPECIMEN MOTION','motion profile.',(body,foot)=>{
+  const list=node('div','choice-list');for(const [key,v] of Object.entries(motionOptions)){
+   const card=btn('',()=>{settings.mapMotion=key;persist();close();renderSettingsKeepPosition()},'choice-card motion-option'+(settings.mapMotion===key?' selected':''));
+   card.setAttribute('aria-pressed',String(settings.mapMotion===key));const visual=node('div','motion-demo '+key);visual.style.backgroundImage='url("'+artworkUrl(settings.art||art)+'")';const crop=node('i','motion-crop');crop.style.backgroundImage=visual.style.backgroundImage;visual.append(crop,node('small','','[ F_01 / 2.8x ]'));
+   const copy=node('div','choice-copy');copy.append(node('strong','',v.name),node('small','',v.desc));card.append(visual,copy,node('span','choice-check',settings.mapMotion===key?'●':'○'));list.append(card)
+  }body.append(list);foot.append(btn('CLOSE',close))
+ })
+}
+const floatingOptions={strip:{name:'Specimen strip',desc:'Compact horizontal label and square transport.'},center:{name:'Petal center',desc:'Centered title with a separate playback row.'},pocket:{name:'Archive pocket',desc:'Mini specimen crop next to the track label.'}};
+function selectFloating(){
+ modal('HERMETIC / FLOATING FORM','floating form.',(body,foot)=>{
+  const list=node('div','choice-list');for(const [key,v] of Object.entries(floatingOptions)){
+   const card=btn('',()=>{settings.floatingStyle=key;persist();close();renderSettingsKeepPosition()},'choice-card'+(settings.floatingStyle===key?' selected':''));
+   card.setAttribute('aria-pressed',String(settings.floatingStyle===key));const preview=node('div','float-demo '+key);
+   preview.append(node('span','float-crop'),node('div','float-title','crystallic heart'),node('span','float-transport','‹  ▶  ›'));const copy=node('div','choice-copy');copy.append(node('strong','',v.name),node('small','',v.desc));card.append(preview,copy,node('span','choice-check',settings.floatingStyle===key?'●':'○'));list.append(card)
+  }body.append(list);foot.append(btn('CLOSE',close))
+ })
+}
+function selectFont(role){
+ const key=roleKey[role], sample=role==='title'?'crystallic heart':role==='artist'?'perfumethief':'[ OPTICAL PLATE / 01 ]';
+ modal('HERMETIC / TYPE SPECIMENS',role==='heading'?'heading typeface.':role+' typeface.',(body,foot)=>{
+  const list=node('div','choice-list font-list');for(const [id,f] of Object.entries(typography)){
+   const selected=(settings[key]||'skin')===id;
+   const card=btn('',()=>{settings[key]=id;persist();close();renderSettingsKeepPosition()},'choice-card font-option'+(selected?' selected':''));
+   card.setAttribute('aria-pressed',String(selected));const copy=node('div','font-copy');const specimen=node('span','type-sample',sample);specimen.style.fontFamily=(f.family||typography[activeTheme()[role]].family)+', Index, sans-serif';
+   copy.append(node('span','font-name',f.name),specimen,node('small','',f.desc));card.append(copy,node('span','choice-check',selected?'●':'○'));list.append(card)
+  }body.append(list);foot.append(btn('+ IMPORT FONT',()=>{close();native('importFont')}),btn('CLOSE',close))
+ })
+}
+function fontSettings(pane){
+ const card=node('div','setting');card.append(node('h2','','role typography'));
+ for(const role of Object.keys(roleKey)){
+  const saved=typography[settings[roleKey[role]]]||typography.skin;
+  choiceRow(card,role==='heading'?'Headings':role[0].toUpperCase()+role.slice(1),saved.name,()=>selectFont(role));
+ }
+ const specimen=node('div','type-preview');specimen.append(node('span','preview-heading','HERMETIC / TYPE SPECIMEN'),node('div','preview-title','crystallic heart'),node('div','preview-artist','perfumethief'));card.append(specimen,btn('+ IMPORT OTF / TTF',()=>native('importFont')),btn('RESTORE SKIN TYPOGRAPHY',()=>{for(const k of Object.values(roleKey))settings[k]='skin';persist();renderSettingsKeepPosition()}));pane.append(card)
+}
 function chooseArtwork(id){const y=$('settings').scrollTop;settings.art=id;settings.themeArt={...settings.themeArt,[settings.theme]:id};persist();renderSettings();$('settings').scrollTop=y}
 function artworkChoice(id,ix){
  const custom=typeof id==='string',b=btn(String(ix+1).padStart(2,'0'),()=>{if(!b._longPressed)chooseArtwork(id);b._longPressed=false},'art-choice'+(settings.art===id?' active':'')+(custom?' custom':''));
@@ -85,19 +171,22 @@ function rangeSetting(card,label,key,min,max,step,suffix=''){
 }
 function themePicker(pane){
  const card=node('div','setting');card.append(node('h2','','visual family'));const grid=node('div','theme-grid');
- for(const [key,label] of Object.entries(themes)){
-  const b=btn('',()=>{settings.theme=key;settings.art=settings.themeArt?.[key]??(key==='thermal'?8:10);persist();renderSettings()},'theme-card'+(settings.theme===key?' active':''));
-  b.setAttribute('aria-pressed',String(settings.theme===key));const thumb=node('span','theme-thumb '+key);thumb.style.backgroundImage='url('+artworkUrl(key==='thermal'?8:10)+')';thumb.append(node('div','','crystallic heart'));b.append(thumb,node('span','',label));grid.append(b);
+ for(const [key,t] of Object.entries(themeSpecs)){
+  const b=btn('',()=>{settings.theme=key;settings.art=settings.themeArt?.[key]??t.art;persist();renderSettingsKeepPosition()},'theme-card'+(settings.theme===key?' active':''));
+  b.setAttribute('aria-pressed',String(settings.theme===key));const thumb=node('span','theme-thumb '+key);thumb.style.backgroundImage='url('+artworkUrl(t.art)+')';
+  const lab=node('div','thumb-label');lab.append(node('small','',t.plate),node('span','thumb-title','crystallic heart'),node('small','','perfumethief'));lab.style.fontFamily=typography[t.title].family;const transport=node('span','thumb-transport','‹     ▶     ›');thumb.append(lab,transport);b.append(thumb,node('span','',t.name));grid.append(b);
  }
- card.append(grid,node('p','note','Original Veilradio 1.05 remains a separate app.'));pane.append(card)
+ card.append(grid,node('p','note','SIX FORMS / Save an individual wallpaper for each.'));pane.append(card)
 }
 function renderSettings(){
  const pane=$('settingsPane');pane.replaceChildren();document.querySelectorAll('[data-setting]').forEach(e=>e.classList.toggle('active',e.dataset.setting===settings.last));
  if(settings.last==='layout'){
-  themePicker(pane);let f=node('div','setting');f.append(node('h2','','window / system'),btn('FLOAT OVER APPS',floatPlayer),node('p','note','Android will request permission for the floating controls.'),btn('ENABLE MEDIA NOTIFICATIONS',()=>native('notifications')));pane.append(f);
+  themePicker(pane);let f=node('div','setting');f.append(node('h2','','window / system'),node('p','note','Hermetic floating player inherits the selected skin and typography.'));choiceRow(f,'Floating form',floatingOptions[settings.floatingStyle]?.name||'Specimen strip',selectFloating);f.append(btn('FLOAT OVER APPS',floatPlayer),btn('ENABLE MEDIA NOTIFICATIONS',()=>native('notifications')));pane.append(f);
  }else if(settings.last==='look'){
-  themePicker(pane);let m=node('div','setting');m.append(node('h2','','specimen mapping'));toggleSetting(m,'Specimen overlay','mapEnabled');selector(m,'Animation','mapMotion',{off:'Off',subtle:'Subtle',dynamic:'Dynamic'});rangeSetting(m,'Specimens','mapCount',1,4,1);rangeSetting(m,'Magnification','mapZoom',1.5,4,.1,'x');rangeSetting(m,'Opacity','mapOpacity',20,100,1,'%');m.append(btn('[ REGENERATE COMPOSITION ]',()=>{window.Specimen.regenerate();show('player')}));pane.append(m);
+  themePicker(pane);let m=node('div','setting');m.append(node('h2','','specimen mapping'));toggleSetting(m,'Specimen overlay','mapEnabled');choiceRow(m,'Animation',motionOptions[settings.mapMotion]?.name||'Subtle',selectMotion);rangeSetting(m,'Specimens','mapCount',1,4,1);rangeSetting(m,'Magnification','mapZoom',1.5,4,.1,'x');rangeSetting(m,'Opacity','mapOpacity',20,100,1,'%');m.append(btn('[ REGENERATE COMPOSITION ]',()=>{window.Specimen.regenerate();show('player')}));pane.append(m);
   let card=node('div','setting');card.append(node('h2','','visual library'));let grid=node('div','swatches');grid.append(btn('ROTATE / '+String(artworkList().length).padStart(2,'0'),()=>chooseArtwork(0),'art-choice'+(!settings.art?' active':'')),btn('+ YOUR IMAGES',()=>native('importArt'),'art-choice add-art'));for(const [ix,i] of artworkList().entries()){let b=artworkChoice(i,ix);b.textContent=artworkNames[i]||('YOUR IMAGE '+(ix-10));b.dataset.image='true';grid.append(b)}card.append(grid,node('p','note','Hold one of your own images to remove it. Built-in artwork is protected.'));pane.append(card);
+ }else if(settings.last==='type'){
+  fontSettings(pane);
  }else if(settings.last==='audio'){
   let card=node('div','setting');card.append(node('h2','','audio output'));let label=node('label','','Volume'), val=node('span','',Math.round((state.volume??1)*100)+'%'), slider=node('input');val.id='volumeLabel';slider.id='volume';slider.type='range';slider.min=0;slider.max=100;slider.value=Math.round((state.volume??1)*100);slider.oninput=()=>{val.textContent=slider.value+'%';native('volume',+slider.value/100)};label.append(val,slider);card.append(label,btn('BLUETOOTH / SYSTEM ROUTING',()=>native('audioSettings')));pane.append(card);
  }else{
@@ -109,8 +198,8 @@ document.querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{sub=b.dataset.
 $('play').onclick=$('cplay').onclick=togglePlay;$('next').onclick=$('cnext').onclick=()=>native('next');$('previous').onclick=$('cprev').onclick=()=>native('previous');$('title').onclick=$('compactTitle').onclick=spotify;
 $('repeat').onclick=()=>native('repeat',!state.repeat);$('shuffle').onclick=()=>native('shuffle',!state.shuffle);
 $('seek').onpointerdown=()=>seeking=true;$('seek').oninput=()=>{$('elapsed').textContent=secs(+$('seek').value);$('seek').style.setProperty('--pct',100*(+$('seek').value)/Math.max(1,+$('seek').max)+'%');seeking=true};$('seek').onchange=()=>{native('seek',+$('seek').value);seeking=false};$('seek').onpointercancel=()=>seeking=false;
-function floatPlayer(){if(bridge){native('floatPlayer',String(settings.art||art),settings.theme==='terminal'?'white':'dark');return}shell.classList.add('compact-mode');$('compact').hidden=false}
+function floatPlayer(){if(bridge){native('floatPlayer',JSON.stringify({art:String(settings.art||art),theme:settings.theme,style:settings.floatingStyle,titleFont:typography[roleFont('title')].file,artistFont:typography[roleFont('artist')].file,headingFont:typography[roleFont('heading')].file}));return}shell.classList.add('compact-mode');$('compact').hidden=false}
 $('logo').onclick=()=>show('player');$('more').onclick=floatPlayer;$('expand').onclick=()=>{shell.classList.remove('compact-mode');$('compact').hidden=true;window.Specimen.layout()};
 $('discord').onclick=()=>{settings.last='sharing';persist();show('settings')};
 document.addEventListener('contextmenu',e=>{if(!e.target.closest('input:not([type=range]),textarea'))e.preventDefault()});
-applySettings();show('player');refresh();setInterval(refresh,450);
+syncCustomFonts();applySettings();show('player');refresh();setInterval(refresh,450);

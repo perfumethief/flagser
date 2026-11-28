@@ -29,11 +29,12 @@ import java.util.concurrent.ExecutorService;
 
 public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
-    private static final int FILES = 31, FOLDER = 32, ART = 34;
+    private static final int FILES = 31, FOLDER = 32, ART = 34, FONT = 35;
     private volatile File artworkDir;
-    private volatile String artworkList = "[]";
+    private volatile String artworkList = "[]", fontList = "[]";
     private boolean waitingOverlay;
-    private String floatArt = "1", floatInk = "dark";
+    private String floatConfig = "{}";
+    private int safeTop=0, safeBottom=0;
     private WebView web;
     private MediaController player;
     private ListenableFuture<MediaController> future;
@@ -52,17 +53,29 @@ public class MainActivity extends Activity {
     };
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(0xffe5e7d9);
-        getWindow().setNavigationBarColor(0xffe5e7d9);
+        configureFullscreenWindow();
         prefs = getSharedPreferences("veilradio", MODE_PRIVATE);
         library = prefs.getString("library", "[]");
         folders = prefs.getString("folders", "[]");
+        fontList = prefs.getString("customFonts","[]");
         web = new WebView(this);
+        web.setBackgroundColor(0xffe8e6d8);
+        // Draw the artwork over the entire display. Only the controls get safe-cutout padding.
+        web.setOnApplyWindowInsetsListener((view,insets)->{
+            if(Build.VERSION.SDK_INT>=28){
+                DisplayCutout c=insets.getDisplayCutout();
+                safeTop=c==null?0:c.getSafeInsetTop();
+                safeBottom=c==null?0:c.getSafeInsetBottom();
+                sendSafeInsets();
+            }
+            return insets;
+        });
         setContentView(web);
         // The player should open even if the optional artwork storage cannot initialise.
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
-            .addPathHandler("/user-art/", this::serveArtwork).build();
+            .addPathHandler("/user-art/", this::serveArtwork)
+            .addPathHandler("/user-font/", this::serveFont).build();
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
@@ -74,9 +87,9 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageFinished(WebView v, String url) {
                 super.onPageFinished(v, url);
-                if (HOME.equals(url)) v.evaluateJavascript(
+                if (HOME.equals(url)) { sendSafeInsets(); v.evaluateJavascript(
                     "Boolean(document.getElementById('nav') && document.getElementById('nav').children.length>=3)",
-                    value -> android.util.Log.i("Veilradio", "Player UI mounted: " + value));
+                    value -> android.util.Log.i("Veilradio", "Player UI mounted: " + value)); }
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
                 return !HOME.equals(request.getUrl().toString());
@@ -184,7 +197,10 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
         if (result!=RESULT_OK || data==null) return;
-        if(request==ART) {
+        if(request==FONT && data.getData()!=null){
+            Uri uri=data.getData();
+            worker.execute(()->{boolean success=importFont(uri);runOnUiThread(()->Toast.makeText(this,success?"Font added to Type":"Could not open this OTF / TTF font",Toast.LENGTH_SHORT).show());});
+        } else if(request==ART) {
             List<Uri> uris = new ArrayList<>();
             if(data.getClipData()!=null) for(int j=0;j<data.getClipData().getItemCount();j++) uris.add(data.getClipData().getItemAt(j).getUri());
             else if(data.getData()!=null) uris.add(data.getData());
@@ -253,14 +269,41 @@ public class MainActivity extends Activity {
             }
         }
     }
+    private void configureFullscreenWindow() {
+        Window w=getWindow();
+        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS|WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS|WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+        w.setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        w.setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+        if(Build.VERSION.SDK_INT>=28){
+            WindowManager.LayoutParams a=w.getAttributes();
+            a.layoutInDisplayCutoutMode=Build.VERSION.SDK_INT>=30?WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS:WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(a);
+        }
+        if(Build.VERSION.SDK_INT>=29){w.setStatusBarContrastEnforced(false);w.setNavigationBarContrastEnforced(false);}
+        if(Build.VERSION.SDK_INT>=30)w.setDecorFitsSystemWindows(false);
+    }
+    private void sendSafeInsets(){
+        if(web==null)return;
+        float d=getResources().getDisplayMetrics().density;
+        int top=Math.round(safeTop/d), bottom=Math.round(safeBottom/d);
+        web.evaluateJavascript("(function(){document.documentElement.style.setProperty('--safe-top','"+top+"px');document.documentElement.style.setProperty('--safe-bottom','"+bottom+"px');})()",null);
+    }
     private void immersive() {
-        // Use the established window flags rather than accessing the insets
-        // controller before the first window has attached on Android 14.
         try {
-            getWindow().getDecorView().setSystemUiVisibility(
+            final Window w=getWindow();final View decor=w.getDecorView();
+            decor.setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN |
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+            if(Build.VERSION.SDK_INT>=30&&decor.isAttachedToWindow()){
+                WindowInsetsController controller=w.getInsetsController();
+                if(controller!=null){
+                    controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    controller.hide(WindowInsets.Type.systemBars());
+                }
+            }
+            if(web!=null)web.requestApplyInsets();
         } catch (RuntimeException e) {
             android.util.Log.w("Veilradio", "Fullscreen temporarily unavailable", e);
         }
@@ -281,8 +324,8 @@ public class MainActivity extends Activity {
             catch (RuntimeException e) { android.util.Log.w("Veilradio", "Overlay cleanup unavailable", e); }
         }
     }
-    private void requestFloating(String artwork, String ink) {
-        floatArt = artwork; floatInk = ink;
+    private void requestFloating(String config) {
+        floatConfig = config==null?"{}":config;
         if (Settings.canDrawOverlays(this)) { launchFloating(); return; }
         waitingOverlay = true;
         try {
@@ -294,7 +337,7 @@ public class MainActivity extends Activity {
     }
     private void launchFloating() {
         try {
-            Intent i = new Intent(this,FloatingPlayerService.class).putExtra("art",floatArt).putExtra("ink",floatInk);
+            Intent i = new Intent(this,FloatingPlayerService.class).putExtra("config",floatConfig);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
             moveTaskToBack(true);
         } catch (Exception e) { Toast.makeText(this,"Could not start floating player.",Toast.LENGTH_SHORT).show(); }
@@ -353,11 +396,49 @@ public class MainActivity extends Activity {
         if(!isCustomArtwork(id)||artworkDir==null)return;
         worker.execute(()->{File f=new File(artworkDir,id);if(f.isFile()) f.delete();updateArtworkList();});
     }
+    private static boolean isCustomFont(String id){return id!=null&&id.matches("f-[a-z0-9-]+\\.(otf|ttf)");}
+    private WebResourceResponse serveFont(String id){
+        if(!isCustomFont(id))return null;
+        try{
+            File dir=new File(getFilesDir(),"fonts"), f=new File(dir,id);
+            if(!f.isFile()||!f.getCanonicalFile().getParentFile().equals(dir.getCanonicalFile()))return null;
+            return new WebResourceResponse(id.endsWith(".otf")?"font/otf":"font/ttf",null,new FileInputStream(f));
+        }catch(IOException|RuntimeException e){return null;}
+    }
+    private void chooseFont(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(i,FONT);
+    }
+    private boolean importFont(Uri uri){
+        File temp=null, out=null;
+        try{
+            String name="Custom font";
+            try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst())name=c.getString(0);}
+            File dir=new File(getFilesDir(),"fonts");if(!dir.isDirectory()&&!dir.mkdirs())return false;
+            temp=File.createTempFile("font-", ".tmp",dir);
+            byte[] buf=new byte[16384];
+            try(InputStream stream=getContentResolver().openInputStream(uri);FileOutputStream file=new FileOutputStream(temp)){
+                if(stream==null)return false;int count=0,n;while((n=stream.read(buf))>0){count+=n;if(count>8*1024*1024)throw new IOException("Font size");file.write(buf,0,n);}
+            }
+            byte[] magic=new byte[4];try(InputStream in=new FileInputStream(temp)){if(in.read(magic)!=4)return false;}
+            boolean otf=magic[0]=='O'&&magic[1]=='T'&&magic[2]=='T'&&magic[3]=='O';
+            boolean ttf=magic[0]==0&&magic[1]==1&&magic[2]==0&&magic[3]==0;
+            if(!otf&&!ttf)return false;
+            String id="f-"+UUID.randomUUID()+(otf?".otf":".ttf");out=new File(dir,id);if(!temp.renameTo(out))return false;
+            try{android.graphics.Typeface.createFromFile(out);}catch(RuntimeException e){out.delete();return false;}
+            String display=name==null?"Custom font":name.replaceFirst("(?i)\\.(otf|ttf)$","").trim();
+            if(display.isEmpty())display="Custom font";if(display.length()>80)display=display.substring(0,80);
+            JSONObject font=new JSONObject();font.put("id",id);font.put("name",display);
+            JSONArray list=array(fontList);list.put(font);fontList=list.toString();prefs.edit().putString("customFonts",fontList).apply();return true;
+        }catch(Exception e){if(out!=null)out.delete();return false;}finally{if(temp!=null)temp.delete();}
+    }
     public class Bridge {
         @JavascriptInterface public String customArt(){return artworkList;}
+        @JavascriptInterface public String customFonts(){return fontList;}
+        @JavascriptInterface public void importFont(){runOnUiThread(()->chooseFont());}
         @JavascriptInterface public void importArt(){runOnUiThread(()->chooseArtwork());}
         @JavascriptInterface public void deleteArt(String id){removeArtwork(id);}
-        @JavascriptInterface public void floatPlayer(String art,String ink){runOnUiThread(()->requestFloating(art,ink));}
+        @JavascriptInterface public void floatPlayer(String config){runOnUiThread(()->requestFloating(config));}
         @JavascriptInterface public String library(){return library;}
         @JavascriptInterface public String folders(){return folders;}
         @JavascriptInterface public String state(){return state;}
