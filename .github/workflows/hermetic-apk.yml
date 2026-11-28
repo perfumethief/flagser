@@ -23,7 +23,7 @@ jobs:
         with:
           gradle-version: '8.10.2'
       - name: Install visual test dependencies
-        run: npm install --no-save --no-package-lock @napi-rs/canvas@0.1.110 playwright@1.51.1
+        run: npm install --no-save --no-package-lock @napi-rs/canvas@0.1.100 playwright@1.51.1
       - name: Run interface tests
         run: |
           node --check app/src/main/assets/app.js

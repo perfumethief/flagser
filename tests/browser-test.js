@@ -5,7 +5,15 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
 const server=http.createServer((req,res)=>{
  const file=path.resolve(root,'.'+decodeURIComponent(req.url.split('?')[0]));
  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return}
- res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res)
+ res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');
+ const size=fs.statSync(file).size, range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
+ res.setHeader('Accept-Ranges','bytes');
+ if(range){
+  const start=Number(range[1]),end=Math.min(size-1,range[2]?Number(range[2]):size-1);
+  if(start> end){res.writeHead(416,{'Content-Range':'bytes */'+size});res.end();return}
+  res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+size,'Content-Length':end-start+1});
+  fs.createReadStream(file,{start,end}).pipe(res);
+ }else{res.setHeader('Content-Length',size);fs.createReadStream(file).pipe(res)}
 });
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
