@@ -1,9 +1,38 @@
-# Veilradio for Android
+# veilradio. hermetic
 
-Standalone Android WebView app using OpenAI and Deezer directly, no Python server.
-Enter your own OpenAI API key under **Settings → API**; optionally save it encrypted using Android Keystore.
-API costs are separate from ChatGPT. Keys are not committed to source control.
+An independent Android music player prototype, with a new visual system. Veilradio 1.05 (original Android and desktop editions) is not modified by this project.
 
-**APK:** Open [GitHub Actions](https://github.com/perfumethief/flagser/actions/workflows/android-apk.yml), select latest successful run, download `Veilradio-Android-APK` from Artifacts, unzip and install `app-debug.apk`.
+## Identity
+- Display name: veilradio. hermetic
+- Android application ID: `com.veilradio.hermetic`
+- Version name: 1.05
+- Separate application storage and permissions; import your music folders again. No automatic migration of playlists from the original player yet.
 
-Original Flagser is preserved at [backup branch](https://github.com/perfumethief/flagser/tree/flagser-backup-2026-10-31).
+## Design foundation
+- Thermal Archive: botanical specimen imagery, archival typography, accession label and square controls.
+- Command Console: dark translucent terminal-inspired interface.
+- Actual Faded/Dry Veilwriter and Veil Index fonts, plus the established wordmark font.
+- Specimen mapping: actual image samples, scientific registration lines and labels, an optional animated layer that works with selected or imported wallpaper. Settings control overlay visibility, count, magnification, opacity and animation; the original images remain untouched.
+- Existing audio engine, Media3 media session, local folder scanning, playlist/metadata functionality, volume and floating player baseline are adapted from the original Android source.
+- Experimental mode is excluded.
+
+The reference boards in `design/` record the aesthetic direction. The source is a working foundation, not a claim that the mockups are pixel-exact or that device QA is complete.
+
+## Build
+Requires JDK 17, Android SDK platform 35, Android Gradle Plugin 8.7.3 and compatible Gradle 8.10.2. Open in Android Studio, or from this directory run:
+
+```sh
+gradle :app:assembleDebug
+```
+
+APK output: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Verification / remaining work
+- JavaScript syntax and HTML element references checked.
+- Canvas logic exercised with real artwork: crop rendering, no overlap with the player controls, enable/disable, animation scheduling, and stopping when another tab opens.
+- Android compilation, installation, full WebView visual testing, and playback/device testing remain outstanding (Android SDK and a runnable browser were not available in the prototype workspace).
+- The three preferred floating-player variants are retained as a design follow-up; the native overlay currently uses the prior baseline.
+- Discord Rich Presence has not been implemented on Android. Optional Telegram notification access detects media playback only; it does not publish listening status.
+- No GitHub repository has been created or replaced.
+
+Font licensing for derivatives is included under `app/src/main/assets/fonts/` and `design/Veil-Index/`.
