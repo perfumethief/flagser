@@ -33,6 +33,6 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - Android compilation, installation, full WebView visual testing, and playback/device testing remain outstanding (Android SDK and a runnable browser were not available in the prototype workspace).
 - The three preferred floating-player variants are retained as a design follow-up; the native overlay currently uses the prior baseline.
 - Discord Rich Presence has not been implemented on Android. Optional Telegram notification access detects media playback only; it does not publish listening status.
-- No GitHub repository has been created or replaced.
+- The independent project is built on the veilradio-hermetic branch; the original app and other branches remain unchanged.
 
 Font licensing for derivatives is included under `app/src/main/assets/fonts/` and `design/Veil-Index/`.
