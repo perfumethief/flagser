@@ -17,8 +17,8 @@ vm.runInContext(fs.readFileSync('app/src/main/assets/app.js','utf8'),ctx);
 const run=code=>vm.runInContext(code,ctx);
 const descendants=e=>[e,...e.children.flatMap(descendants)];const cards=(id,cls)=>descendants(ids[id]).filter(e=>e.className.split(' ').includes(cls));
 run("settings.last='layout';show('settings')");
-assert.equal(cards('settingsPane','theme-card').length,9);
-for(let i=0;i<9;i++){cards('settingsPane','theme-card')[i].onclick();assert.equal(run("settings.theme"),Object.keys(run('themeSpecs'))[i]);}
+assert.equal(cards('settingsPane','theme-card').length,8);
+for(let i=0;i<8;i++){cards('settingsPane','theme-card')[i].onclick();assert.equal(run("settings.theme"),Object.keys(run('themeSpecs'))[i]);}
 run("settings.theme='phosphor';settings.last='type';renderSettings();selectFont('title')");
 assert(ids.dialog.open);cards('dialogBody','font-option')[4].onclick();
 assert.equal(run("settings.titleFont"),'iso'); assert.equal(run("settings.artistFont"),'skin');
@@ -27,8 +27,8 @@ assert.equal(run("settings.artistFont"),'phosphor');assert.equal(run("settings.t
 run("selectFont('heading')");cards('dialogBody','font-option')[2].onclick();assert.equal(run("settings.headingFont"),'dry');
 run("settings.last='look';renderSettings();selectMotion()");assert.equal(cards('dialogBody','motion-option').length,3);cards('dialogBody','motion-option')[2].onclick();assert.equal(run('settings.mapMotion'),'dynamic');assert.equal(ids.dialog.open,false);
 run("settings.last='layout';renderSettings();selectFloating()");assert.equal(cards('dialogBody','choice-card').length,3);cards('dialogBody','choice-card')[2].onclick();run('floatPlayer()');assert.equal(floatConfig.theme,'phosphor');assert.equal(floatConfig.style,'pocket');assert(floatConfig.titleFont.includes('ISO-Optical'));assert(floatConfig.artistFont.includes('Phosphor'));assert(floatConfig.headingFont.includes('Dry'));
-custom='[{"id":"f-123.ttf","name":"Test specimen"}]';run('syncCustomFonts()');assert.equal(run("typography['f-123.ttf'].name"),'Test specimen');run("settings.titleFont='f-123.ttf';persist();floatPlayer()");assert.equal(floatConfig.titleFont,'user-font/f-123.ttf'); assert.equal(JSON.parse(map.get('settings')).titleFont,'f-123.ttf');
-console.log('PASS: nine skin choices; independent typography and persistence; motion/floating popups; native floating config; dynamic custom font registration.');
+custom='[{"id":"f-123.ttf","name":"Test specimen"}]';run('syncCustomFonts()');assert.equal(run("typography['f-123.ttf'].name"),'Test specimen');run("settings.titleFont='f-123.ttf';persist();floatPlayer()");assert.equal(floatConfig.titleFont,'user-font/f-123.ttf'); assert.equal(JSON.parse(map.get('settings')).themeType.phosphor.titleFont,'f-123.ttf');
+console.log('PASS: eight skin choices; independent typography and persistence; motion/floating popups; native floating config; dynamic custom font registration.');
 
 const bank=()=>Array.from(run('rotationList()'));
 run("settings.theme='phosphor';settings.last='look';setVisualMode('skin')");
@@ -190,9 +190,9 @@ assert.equal(run("themeInkFrom({theme:'closure',indexColor:'#ffffff',textColor:'
 assert.deepEqual(JSON.parse(run("JSON.stringify(themeInkFrom(JSON.parse(JSON.stringify(settings))))")),stored.themeInk);
 run("settings.theme='closure';settings.titleFont='skin';settings.fluxColor='gold';persist();floatPlayer();selectFluxColour()");
 assert.equal(cards('dialogBody','ink-choice').length,6);
-assert.equal(ids.shell.dataset.projectionInk,'#fff0a7');assert.equal(floatConfig.titleColor,'#fff0a7');
+assert.equal(ids.shell.dataset.projectionInk,'#ffffd6');assert.equal(ids.shell.dataset.projectionHalo,'#f6ff90');assert.equal(floatConfig.titleColor,'#ffffd6');
 const fluxChoices=cards('dialogBody','ink-choice');
-fluxChoices[4].onclick();assert.equal(run("settings.fluxColor"),'lime');assert.equal(ids.shell.dataset.projectionInk,'#baff75');
+fluxChoices[4].onclick();assert.equal(run("settings.fluxColor"),'lime');assert.equal(ids.shell.dataset.projectionInk,'#8dff37');assert.equal(ids.shell.dataset.projectionHalo,'#42ff00');
 assert.equal(run("roleColor('text')"),'#e9dac6');
 run("saveThemeSlot(2);settings.theme='phosphor';settings.fluxColor='red';persist();settings.theme='closure';persist()");
 assert.equal(run("settings.fluxColor"),'lime');
@@ -205,23 +205,43 @@ console.log('PASS: independent skin palettes switch, persist, reset, migrate and
 run("settings.last='type';settings.mappingFont='skin';renderSettings();selectFont('mapping')");
 const mappingChoices=cards('dialogBody','font-option').map(c=>descendants(c).find(e=>e.className==='font-name').textContent);
 assert.deepEqual(mappingChoices,['Skin default','Veil Index','ISO Optical / HYAL','FIELD.INDEX']);run('close()');
-run("settings.titleFont='skin';settings.artistFont='skin';settings.headingFont='skin';settings.mappingFont='skin';settings.theme='tube';persist()");
+run("settings.theme='tube';settings.titleFont='skin';settings.artistFont='skin';settings.headingFont='skin';settings.mappingFont='skin';persist()");
 assert.equal(run("roleFont('title')"),'field');assert.equal(run("roleFont('artist')"),'field');assert.equal(run("roleFont('heading')"),'index');assert.equal(run("roleFont('mapping')"),'index');
 for(const t of Object.keys(run('themeSpecs'))){
  run("settings.theme="+JSON.stringify(t)+";settings.mappingFont='vellum';persist()");
  assert.equal(run('settings.mappingFont'),'skin');assert(run("mappingFonts.has(roleFont('mapping'))"));
 }
-run("settings.last='layout';renderSettings()");assert.equal(cards('settingsPane','theme-card').length,9);
+run("settings.last='layout';renderSettings()");assert.equal(cards('settingsPane','theme-card').length,8);
 run("settings.last='look';renderSettings()");assert.equal(cards('settingsPane','theme-card').length,0);assert.equal(cards('settingsPane','visual-library').length,1);assert.equal(cards('settingsPane','range-row').length,3);
 console.log('PASS: mapping precision-font whitelist, saved override recovery, Tube Label defaults and skin picker only in Layout.');
 
-// New visual families remain distinct. Older removed IDs never remap to new assets.
-run("settings.theme='vitrine';settings.titleFont='skin';settings.artistFont='skin';settings.mappingFont='skin';setVisualMode('skin');floatPlayer()");
-assert.deepEqual(bank(),[19]);assert.equal(currentSpecimen.config.wallpaperVideo,'');assert.equal(currentSpecimen.config.ink,'#f6faff');assert.equal(currentSpecimen.config.glow,'');assert.equal(floatConfig.theme,'vitrine');assert.equal(floatConfig.art,'19');
-run("settings.theme='petals';setVisualMode('skin');floatPlayer()");
-assert.deepEqual(bank(),[20]);assert.equal(currentSpecimen.config.wallpaperVideo,'motion/20.mp4');assert.equal(currentSpecimen.config.ink,'#ffffff');assert.equal(currentSpecimen.config.glow,'#e7d3ff');assert.equal(floatConfig.theme,'petals');assert.equal(floatConfig.art,'20');
+// Removed layout migrates to Falling Petals; its glass still remains optional art.
+run("settings.theme='vitrine';persist();setVisualMode('skin');floatPlayer()");
+assert.equal(run('settings.theme'),'petals');
+assert.deepEqual(bank(),[20]);assert.equal(currentSpecimen.config.wallpaperVideo,'motion/20.mp4');assert.equal(currentSpecimen.config.ink,'#ffffff');assert.equal(currentSpecimen.config.glow,'');assert.equal(floatConfig.theme,'petals');assert.equal(floatConfig.art,'20');
+assert(run('artworkList()').includes(19));
 run("settings.theme='thermal';settings.visualPools.thermal={mode:'selected',selected:[8,15,18],current:18};persist()");
 assert.deepEqual(bank(),[8]);assert.equal(run('currentArtwork()'),8);
 assert(!run('artworkList()').includes(15)&&!run('artworkList()').includes(18));
-assert.deepEqual(Array.from(run('Object.values(themes)')),['HYAL','Console','Tube label','Organza','Instrument','Membrane','Closure','Etched Glass','Falling Petals']);
-console.log('PASS: independent Etched Glass and Falling Petals skins, clean living wallpaper, optical glow, renamed labels and retired asset migration.');
+assert.deepEqual(Array.from(run('Object.values(themes)')),['HYAL','Console','Tube label','Organza','Instrument','Membrane','Closure','Falling Petals']);
+console.log('PASS: retired Etched Glass layout falls back to Falling Petals; optional still survives; clean live footage and no specimen glow.');
+
+// All four roles, including living Flux, follow their own layout and saved forms.
+run("settings.theme='thermal';settings.titleFont='projection';settings.artistFont='vellum';settings.headingFont='index';settings.mappingFont='iso';persist()");
+run("settings.theme='tube';persist();floatPlayer()");
+assert.equal(run("roleFont('title')"),'field');assert.equal(ids.shell.dataset.titleType,'field');assert.equal(run("roleFont('artist')"),'field');
+run("settings.theme='thermal';persist();floatPlayer()");
+assert.equal(run("roleFont('title')"),'projection');assert.equal(ids.shell.dataset.titleType,'projection');assert.equal(run("roleFont('artist')"),'vellum');assert.equal(run("roleFont('heading')"),'index');assert.equal(run("roleFont('mapping')"),'iso');
+assert(floatConfig.titleFont.includes('Phosphor-Matrix'));
+run("saveThemeSlot(0);settings.titleFont='skin';settings.artistFont='skin';settings.headingFont='skin';settings.mappingFont='skin';persist();settings.theme='tube';loadThemeSlot(0)");
+assert.equal(run("settings.theme"),'thermal');assert.equal(run("roleFont('title')"),'projection');
+run("settings.last='type';renderSettings()");
+descendants(ids.settingsPane).find(e=>e.textContent==='RESTORE SKIN TYPOGRAPHY').onclick();
+assert.equal(run("roleFont('title')"),'faded');assert.equal(run("settings.themeType.tube.titleFont"),'skin');
+run("settings.theme='closure';persist()");
+assert.equal(run("roleFont('title')"),'projection'); // deliberate design default
+const oldType=run("themeTypeFrom({theme:'tube',titleFont:'projection',artistFont:'vellum',headingFont:'index',mappingFont:'iso'})");
+assert.equal(oldType.tube.titleFont,'projection');assert.equal(oldType.closure,undefined);
+assert(!('titleFont' in JSON.parse(map.get('settings'))));
+assert.deepEqual(JSON.parse(run("JSON.stringify(themeTypeFrom(JSON.parse(JSON.stringify(settings))))")),JSON.parse(map.get('settings')).themeType);
+console.log('PASS: all four font roles and living type persist per layout; legacy font migration, independent reset, custom forms and restart.');

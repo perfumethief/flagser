@@ -4,7 +4,7 @@ const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 const native=(fn,...args)=>{try{return bridge?.[fn](...args)}catch(e){console.warn(fn,e)}};
 const parse=(str,fallback)=>{try{return JSON.parse(str)}catch{return fallback}};
 const storedSettings=read('settings',{});
-let settings=Object.assign({theme:'thermal',art:8,themeArt:{thermal:8,terminal:10},visualPools:{},mapEnabled:true,mapMotion:'subtle',mapCount:3,mapZoom:2.8,mapOpacity:78,last:'look',titleFont:'skin',artistFont:'skin',headingFont:'skin',mappingFont:'skin',themeInk:{},customThemes:[null,null,null],labelStyle:'transmission',linkProvider:'spotify',floatingStyle:'strip',discord:'1575781282145632357'},storedSettings);
+let settings=Object.assign({theme:'thermal',art:8,themeArt:{thermal:8,terminal:10},visualPools:{},mapEnabled:true,mapMotion:'subtle',mapCount:3,mapZoom:2.8,mapOpacity:78,last:'look',titleFont:'skin',artistFont:'skin',headingFont:'skin',mappingFont:'skin',themeInk:{},themeType:{},customThemes:[null,null,null],labelStyle:'transmission',linkProvider:'spotify',floatingStyle:'strip',discord:'1575781282145632357'},storedSettings);
 let customArts=[],previousArtList='',playlists=read('playlists',[]),tracks=[],state={},telegram={},folders=[],tab='player',sub='all',detail=null,query='',lastTrack='',previousLibrary='',previousFolders='',previousScan=false,seeking=false,toastTimer,previousPrimaryStatus="",barcodeTimer;
 const themeSpecs={
  thermal:{name:'HYAL',art:8,plate:'HYAL / 01',title:'faded',artist:'dry',heading:'faded',mapping:'index',dark:false,ink:'#26372d',paper:'#f4f2e0'},
@@ -14,9 +14,11 @@ const themeSpecs={
  instrument:{name:'Instrument',art:10,plate:'INSTRUMENT / 05',title:'iso',artist:'index',heading:'iso',mapping:'iso',dark:true,ink:'#e5f0e9',paper:'#132d30'},
  phosphor:{name:'Membrane',art:11,plate:'MEMBRANE / 06',title:'phosphor',artist:'index',heading:'iso',mapping:'iso',dark:true,ink:'#c9fff0',paper:'#061b17'},
  closure:{name:'Closure',art:12,plate:'CLOSURE / 07',title:'projection',artist:'vellum',heading:'field',mapping:'field',dark:true,ink:'#fff1ed',paper:'#413035'},
- vitrine:{name:'Etched Glass',art:19,plate:'VITRINE / 08',title:'vellum',artist:'faded',heading:'field',mapping:'index',dark:true,ink:'#f6faff',paper:'#445563',mappingInk:'#f6faff'},
- petals:{name:'Falling Petals',art:20,plate:'PETALS / 09',title:'vellum',artist:'faded',heading:'field',mapping:'index',dark:true,ink:'#ffffff',paper:'#49445a',mappingInk:'#ffffff',mappingGlow:'#e7d3ff'}
+ petals:{name:'Falling Petals',art:20,plate:'PETALS / 09',title:'vellum',artist:'faded',heading:'field',mapping:'index',dark:true,ink:'#ffffff',paper:'#49445a',mappingInk:'#ffffff',mappingGlow:''}
 };
+const validTheme=id=>Object.prototype.hasOwnProperty.call(themeSpecs,id);
+const resolveTheme=id=>validTheme(id)?id:id==='vitrine'?'petals':'thermal';
+settings.theme=resolveTheme(settings.theme);
 const themes=Object.fromEntries(Object.entries(themeSpecs).map(([k,v])=>[k,v.name]));
 const typography={
  skin:{name:'Skin default',family:null,file:null,desc:'The typeface curated for this visual family'},
@@ -49,14 +51,43 @@ const roleLabel={title:'Song title',artist:'Artist',heading:'Headings',mapping:'
 const activeTheme=()=>themeSpecs[settings.theme]||themeSpecs.thermal;
 const mappingFonts=new Set(['index','iso','field']);
 const mappingAllowed=id=>id==='skin'||mappingFonts.has(id);
+function validType(role,id){
+ if(id==='skin')return true;
+ if(role==='mapping')return mappingFonts.has(id);
+ if(typeof id!=='string')return false;
+ const font=Object.prototype.hasOwnProperty.call(typography,id)?typography[id]:null;
+ return font?!!font.family&&(!font.titleOnly||role==='title'):/^f-[a-z0-9-]+\.(otf|ttf)$/.test(id);
+}
+function migratedType(old={}){
+ return Object.fromEntries(Object.entries(roleKey).map(([role,key])=>[key,validType(role,old[key])?old[key]:'skin']));
+}
+function themeTypeFrom(old){
+ const bank={};
+ if(old.themeType&&typeof old.themeType==='object'&&!Array.isArray(old.themeType)){
+  for(const key of Object.keys(themeSpecs))if(old.themeType[key]&&typeof old.themeType[key]==='object')bank[key]=migratedType(old.themeType[key]);
+ }else if(validTheme(old.theme)||!old.theme){
+  // Pre-bank versions can only identify the last active layout. Import the
+  // legacy font overrides into that layout, never every other skin.
+  bank[resolveTheme(old.theme)]=migratedType(old);
+ }
+ return bank;
+}
+settings.themeType=themeTypeFrom(storedSettings);
+function skinType(){
+ const key=resolveTheme(settings.theme);
+ if(!settings.themeType[key])settings.themeType[key]=migratedType();
+ return settings.themeType[key];
+}
+for(const [role,key] of Object.entries(roleKey)){
+ Object.defineProperty(settings,key,{enumerable:false,configurable:true,get:()=>skinType()[key],set:value=>{skinType()[key]=validType(role,value)?value:'skin'}});
+}
 function normaliseMappingFont(){if(!mappingAllowed(settings.mappingFont))settings.mappingFont='skin'}
-normaliseMappingFont();
 const roleFont=role=>{
  const id=settings[roleKey[role]];
- return typography[id]?.family&&(role!=='mapping'||mappingFonts.has(id))?id:(activeTheme()[role]||activeTheme().heading);
+ return validType(role,id)&&typography[id]?.family?id:(activeTheme()[role]||activeTheme().heading);
 };
 const inkPalette={skin:'Skin default', '#ffffff':'Porcelain white','#000000':'Black','#26372d':'Mineral green','#ddf5e7':'Phosphor mint','#353241':'Iris ink','#e5f0e9':'Sea mist','#fff1ed':'Rose veil','#413035':'Membrane wine','#d6c9e5':'Lilac dew','#9fcfe1':'Icy blue','#e9dac6':'Vellum cream','#56666f':'Slate'};
-const fluxPalette={skin:{name:'Skin default',core:null,halo:null},gold:{name:'Gold glow',core:'#fff0a7',halo:'#ffc52f'},black:{name:'Black',core:'#000000',halo:null},white:{name:'White',core:'#ffffff',halo:'#f0f5ff'},lime:{name:'Lime green glow',core:'#baff75',halo:'#62ff00'},red:{name:'Red glow',core:'#ff645b',halo:'#ff2525'}};
+const fluxPalette={skin:{name:'Skin default',core:null,halo:null},gold:{name:'Gold glow',core:'#ffffd6',halo:'#f6ff90'},black:{name:'Black',core:'#000000',halo:null},white:{name:'White',core:'#ffffff',halo:'#f0f5ff'},lime:{name:'Lime green glow',core:'#8dff37',halo:'#42ff00'},red:{name:'Red glow',core:'#ff645b',halo:'#ff2525'}};
 const validFlux=id=>Object.prototype.hasOwnProperty.call(fluxPalette,id);
 const fluxInk=()=>fluxPalette[settings.fluxColor]?.core||null;
 const inkLabels={index:'Index / uppercase',mapping:'Specimen mapping',text:'Other typography'};
@@ -111,6 +142,7 @@ function applyTypography(){
  }
  shell.dataset.projectionInk=fluxInk()||roleColor('text')||'skin';
  shell.dataset.fluxColor=settings.fluxColor;
+ shell.dataset.projectionHalo=fluxPalette[settings.fluxColor]?.halo||'';
  shell.style.setProperty('--flux-core',fluxInk()||roleColor('text')||'var(--ink)');
  shell.style.setProperty('--flux-halo',fluxPalette[settings.fluxColor]?.halo||'transparent');
 }
@@ -119,8 +151,8 @@ const motionArt={13:{poster:9,mode:'iris'},14:{poster:12,mode:'film'},16:{poster
 const node=(tag,cls,txt)=>{let e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 function btn(label,fn,cls=''){const e=node('button',cls,label);e.type='button';e.onclick=fn;return e}
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2100)}
-function persist(){normaliseMappingFont();save('settings',settings);applySettings()}
-function applySettings(){if(!themeSpecs[settings.theme])settings.theme='thermal';shell.dataset.theme=settings.theme;shell.dataset.dark=String(activeTheme().dark);shell.dataset.float=settings.floatingStyle;shell.dataset.titleType=roleFont('title');
+function persist(){settings.theme=resolveTheme(settings.theme);normaliseMappingFont();save('settings',settings);applySettings()}
+function applySettings(){settings.theme=resolveTheme(settings.theme);shell.dataset.theme=settings.theme;shell.dataset.dark=String(activeTheme().dark);shell.dataset.float=settings.floatingStyle;shell.dataset.titleType=roleFont('title');
  $('registerPlate').textContent=activeTheme().plate;applyTypography();updateTransmissionLabel();applyArt();renderNav();window.FilmProjection?.sync()}
 function artworkList(){return [8,9,10,11,12,13,14,16,17,19,20,1,2,3,4,5,6,7,...customArts]}
 function artworkUrl(i){return typeof i==='number'?'art/'+(motionArt[i]?.poster||i)+'.webp':/^(u-[a-z0-9-]+\.webp)$/.test(i)?'/user-art/'+i:'art/8.webp'}
@@ -280,7 +312,7 @@ function selectFont(role,kind='static'){
  })
 }
 function fontSettings(pane){
- const card=node('div','setting');card.append(node('h2','','role typography'));
+ const card=node('div','setting');card.append(node('h2','','role typography'),node('p','note','Each skin remembers its own typefaces and animated title effect.'));
  for(const role of Object.keys(roleKey)){
   const saved=typography[settings[roleKey[role]]]||typography.skin;
   choiceRow(card,roleLabel[role]+' font',saved.name,()=>selectFont(role));
@@ -398,10 +430,10 @@ function selectLabel(){
 const presetKeys=['theme','titleFont','artistFont','headingFont','mappingFont','textColor','indexColor','mappingColor','fluxColor','mapEnabled','mapMotion','mapCount','mapZoom','mapOpacity','floatingStyle','labelStyle'];
 function themeSlots(){if(!Array.isArray(settings.customThemes))settings.customThemes=[null,null,null];settings.customThemes=settings.customThemes.slice(0,3);while(settings.customThemes.length<3)settings.customThemes.push(null);return settings.customThemes}
 function saveThemeSlot(i){const data={};for(const k of presetKeys)data[k]=settings[k];data.pool=JSON.parse(JSON.stringify(visualPool()));themeSlots()[i]=data;persist();renderSettingsKeepPosition();toast('FORM '+(i+1)+' stored')}
-function loadThemeSlot(i){const slot=themeSlots()[i];if(!slot||!themeSpecs[slot.theme])return;for(const k of presetKeys)if(slot[k]!==undefined)settings[k]=slot[k];Object.assign(settings,migratedInk(slot));if(slot.pool)settings.visualPools[slot.theme]=JSON.parse(JSON.stringify(slot.pool));persist();renderSettingsKeepPosition();toast('FORM '+(i+1)+' loaded')}
+function loadThemeSlot(i){const slot=themeSlots()[i];if(!slot||(!validTheme(slot.theme)&&slot.theme!=='vitrine'))return;settings.theme=resolveTheme(slot.theme);for(const k of presetKeys)if(k!=='theme'&&slot[k]!==undefined)settings[k]=slot[k];Object.assign(settings,migratedType(slot),migratedInk(slot));if(slot.pool)settings.visualPools[settings.theme]=JSON.parse(JSON.stringify(slot.pool));persist();renderSettingsKeepPosition();toast('FORM '+(i+1)+' loaded')}
 function customThemePicker(pane){
  const card=node('div','setting');card.append(node('h2','','personal forms'),node('p','note','Three private slots preserve your current skin, type, ink, specimen settings and visual rotation.'));
- const grid=node('div','theme-slots');themeSlots().forEach((slot,i)=>{let box=node('div','theme-slot');box.append(node('span','slot-index','FORM / 0'+(i+1)),node('strong','',slot?themeSpecs[slot.theme]?.name||'Saved form':'EMPTY'));
+ const grid=node('div','theme-slots');themeSlots().forEach((slot,i)=>{let box=node('div','theme-slot');box.append(node('span','slot-index','FORM / 0'+(i+1)),node('strong','',slot?themeSpecs[resolveTheme(slot.theme)]?.name||'Saved form':'EMPTY'));
   if(slot)box.append(btn('LOAD',()=>loadThemeSlot(i)),btn('REPLACE',()=>modal('HERMETIC / PERSONAL FORM','replace form 0'+(i+1)+'?',(body,foot)=>{body.append(node('p','note','Replace this stored appearance with your current visual settings.'));foot.append(btn('CANCEL',close),btn('SAVE',()=>{close();saveThemeSlot(i)}))})));
   else box.append(btn('SAVE',()=>saveThemeSlot(i)));grid.append(box)
  });card.append(grid);pane.append(card)

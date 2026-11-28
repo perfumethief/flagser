@@ -49,3 +49,5 @@ Font licensing for derivatives is included under `app/src/main/assets/fonts/` an
 Two individual skin families: Etched Glass (VITRINE), with translucent, engraved-style controls over a clean static glass specimen; and Falling Petals, a separate white instrument with diffuse near-white lilac light and cropped, seam-smoothed local footage. Both use dynamic player text, live specimen sampling, and the existing per-skin preferences. Retired visuals are removed from rotation without reusing their IDs.
 
 Animated Flux offers independent gold, black, white, bright lime and red palettes, with a skin-default option. Each skin and personal form retains its own Flux colour.
+
+Typography now has a separate per-layout bank for all four font roles, including the animated Flux title. Legacy global font overrides migrate only to the active layout. The Etched Glass layout is retired (its optional still visual remains available); Falling Petals uses crisp white lettering with a separate unclipped lilac halo composited outside the text clamping bounds. Flux uses Matrix lime and Lunar yellow for its selected green and gold palettes.

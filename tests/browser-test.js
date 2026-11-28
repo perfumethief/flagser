@@ -55,7 +55,7 @@ const server=http.createServer((req,res)=>{
   assert(await page.getByText('PRIMARY / Download/veilplayer',{exact:true}).isVisible());
 
   // Both playback states must fit every visual family, not just the default.
-  for(const theme of ['thermal','terminal','tube','botanical','instrument','phosphor','closure','vitrine','petals']){
+  for(const theme of ['thermal','terminal','tube','botanical','instrument','phosphor','closure','petals']){
    await page.evaluate(t=>{settings.theme=t;settings.labelStyle='transmission';playingState.playing=true;persist();refresh();show('player')},theme);
    for(const width of [320,392,480]){
     await page.setViewportSize({width,height:874});
@@ -134,13 +134,42 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('button',{name:'CLOSE',exact:true}).click();
   await page.locator('[data-setting=look]').click();
   assert.equal(await page.locator('.theme-card').count(),0);assert.equal(await page.locator('.visual-library').count(),1);
-  await page.locator('[data-setting=layout]').click();assert.equal(await page.locator('.theme-card').count(),9);
-  console.log('PASS: Tube Label curated default typography, mapping picker limited to precise fonts, Layout owns all nine skin choices.');
+  await page.locator('[data-setting=layout]').click();assert.equal(await page.locator('.theme-card').count(),8);
+  await page.evaluate(()=>{settings.theme='thermal';settings.titleFont='projection';persist();show('settings');settings.last='layout';renderSettings()});
+  await page.locator('.theme-card').filter({hasText:'Tube label'}).click();
+  assert.equal(await page.evaluate(()=>roleFont('title')),'field');
+  await page.locator('.theme-card').filter({hasText:'HYAL'}).first().click();
+  assert.equal(await page.evaluate(()=>roleFont('title')),'projection');
+  await page.locator('.theme-card').filter({hasText:'Falling Petals'}).click();
+  await page.evaluate(()=>show('player'));
+  assert.equal(await page.evaluate(()=>roleFont('title')),'vellum');
+  await page.evaluate(()=>{playingState.title='veilradio.';playingState.artist='veilradio.';refresh();for(const id of ['art','artMotion','wash','specimen'])document.getElementById(id).style.visibility='hidden';document.getElementById('shell').style.background='#222234'});
+  await page.waitForTimeout(250);await page.evaluate(()=>document.fonts.ready);
+  const clarity=await page.locator('#title').evaluate(e=>({filter:getComputedStyle(e).filter,shadow:getComputedStyle(e).textShadow,inkFilter:getComputedStyle(e.parentElement).filter,clip:getComputedStyle(e.parentElement).overflow,rect:e.getBoundingClientRect().toJSON()}));
+  assert.equal(clarity.filter,'none');assert.equal(clarity.shadow,'none');assert.equal(clarity.clip,'visible');assert(clarity.inkFilter.includes('drop-shadow'));
+  const {createCanvas,loadImage}=require('@napi-rs/canvas');
+  async function pixels(){const img=await loadImage(await page.screenshot({animations:'disabled'}));const c=createCanvas(img.width,img.height),ctx=c.getContext('2d');ctx.drawImage(img,0,0);return {w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data}}
+  const lit=await pixels();
+  await page.locator('.title-ink').evaluate(e=>e.style.filter='none');
+  const unlit=await pixels();
+  const r=clarity.rect;
+  let outside=0;
+  for(let y=Math.max(0,Math.floor(r.top)-12);y<Math.min(lit.h,Math.ceil(r.bottom)+12);y++){
+   for(let x=Math.max(0,Math.floor(r.left)-12);x<Math.min(lit.w,Math.ceil(r.right)+12);x++){
+    if(x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom)continue;
+    const k=(y*lit.w+x)*4;if(lit.data[k+2]-unlit.data[k+2]>=4)outside++;
+   }
+  }
+  assert(outside>=10,'Glow must illuminate pixels outside the clamped text box: '+outside);
+  await page.evaluate(()=>{document.querySelector('.title-ink').style.filter='';for(const id of ['art','artMotion','wash','specimen'])document.getElementById(id).style.visibility='';document.getElementById('shell').style.background=''});
+  console.log('PASS: layout-specific animated fonts and measured lilac halo outside the clamped title box ('+outside+' pixels).');
+  console.log('PASS: Tube Label curated default typography, mapping picker limited to precise fonts, Layout owns all eight skin choices.');
   // Real video rollover: capture the decoder, approach the seam and observe
   // the shared wallpaper canvas on every display tick. No poster/blank gap.
   const supportsVideo=await page.evaluate(()=>!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"'));
   if(supportsVideo){
    await page.evaluate(()=>{
+    settings.theme='tube';persist();
     const create=document.createElement.bind(document);
     document.createElement=(tag,...args)=>{const e=create(tag,...args);if(tag==='video')window.testLiveVideo=e;return e};
     settings.theme='petals';settings.mapEnabled=true;settings.mapMotion='off';
@@ -166,7 +195,7 @@ const server=http.createServer((req,res)=>{
    console.log('PASS: real decoded MP4 rollover retains the live canvas across the seam.');
   }else console.log('SKIP: browser has no H.264 decoder; synthetic decoder-gap test was run.');
   console.log('PASS: full checkbox and selection bloom margins on 320–480px, six settings tabs, independent ink and living type.');
-  console.log('PASS: live transmission wording in nine skins, amber repeat state, and unclipped slider halos at both endpoints.');
+  console.log('PASS: live transmission wording in eight skins, amber repeat state, and unclipped slider halos at both endpoints.');
   assert.deepEqual(errors,[]);
   console.log('PASS: responsive barcode fit at 320–480px, digit decoding and final lock, natural suspended ink, fixed playback controls, primary folder UI.');
  }finally{await browser.close();server.close()}

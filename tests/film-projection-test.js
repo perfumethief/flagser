@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
-let frames=new Map(),counter=0,arcs=[],fills=[],mediaChanged,visibilityChanged;
-const ctx={clearRect(){arcs=[]},drawImage(){},beginPath(){},arc(x,y,r){arcs.push([x,y,r])},fill(){fills.push(this.fillStyle)},setTransform(){},createRadialGradient(){return{addColorStop(){}}},fillRect(){}};
+let frames=new Map(),counter=0,arcs=[],fills=[],glows=[],mediaChanged,visibilityChanged;
+const ctx={clearRect(){arcs=[];glows=[]},drawImage(s,x,y,w,h){glows.push([x,y,w,h])},beginPath(){},arc(x,y,r){arcs.push([x,y,r])},fill(){fills.push(this.fillStyle)},setTransform(){},createRadialGradient(){return{addColorStop(){}}},fillRect(){}};
 const bounds={left:20,top:100,width:300,height:42};
 const container={getBoundingClientRect:()=>bounds,classList:{add(){},remove(){}}};
 const title={textContent:'veilradio.',firstChild:{},parentElement:container,getBoundingClientRect:()=>bounds,closest:()=>({getBoundingClientRect:()=>({left:5,top:55,width:330,height:180})})};
@@ -14,11 +14,13 @@ const code=fs.readFileSync('app/src/main/assets/film-projection.js','utf8');
 const glyphs=JSON.parse(code.match(/const glyphs=(.*?);\n/)[1]);const total=[...title.textContent].reduce((a,c)=>a+glyphs[c].length,0);
 vm.runInNewContext(code,{document,window,Image:class{},ResizeObserver:class{observe(){}},getComputedStyle:()=>({fontSize:'36px',lineHeight:'42px'}),requestAnimationFrame:fn=>{frames.set(++counter,fn);return counter},cancelAnimationFrame:i=>frames.delete(i),performance:{now:()=>100},console});
 window.FilmProjection.sync();
-assert.equal(canvas.hidden,false);assert.equal(arcs.length,total);assert.equal(frames.size,1);
+assert.equal(canvas.hidden,false);assert.equal(arcs.length,total);
+assert.equal(canvas.width,(bounds.width+48)*2);assert.equal(canvas.height,(bounds.height+48)*2);
+assert(glows.every(([x,y,w,h])=>x>=0&&y>=0&&x+w<=canvas.width/2&&y+h<=canvas.height/2),'unclipped halo overscan');assert.equal(frames.size,1);
 let old=arcs.map(a=>a.slice());let [id,fn]=[...frames][0];frames.delete(id);fn(200);assert.equal(arcs.length,old.length);
 assert(arcs.some((p,i)=>p[0]!==old[i][0]));assert(arcs.every((p,i)=>Math.abs(p[0]-old[i][0])<1&&Math.abs(p[1]-old[i][1])<1),'subpixel motion only');
-for(const [variant,core] of [['gold','#fff0a7'],['black','#000000'],['white','#ffffff'],['lime','#baff75'],['red','#ff645b']]){
- shell.dataset.fluxColor=variant;shell.dataset.projectionInk=core;fills=[];window.FilmProjection.sync();
+for(const [variant,core,halo] of [['gold','#ffffd6','#f6ff90'],['black','#000000',''],['white','#ffffff','#f0f5ff'],['lime','#8dff37','#42ff00'],['red','#ff645b','#ff2525']]){
+ shell.dataset.fluxColor=variant;shell.dataset.projectionInk=core;shell.dataset.projectionHalo=halo;fills=[];window.FilmProjection.sync();
  assert.equal(arcs.length,total);assert(fills.every(c=>c===core),'Flux cores match '+variant);
 }
 reduced.matches=true;mediaChanged();assert.equal(frames.size,0);assert(!canvas.hidden);assert.equal(arcs.length,total);
