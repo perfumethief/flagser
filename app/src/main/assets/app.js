@@ -4,7 +4,7 @@ const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 const native=(fn,...args)=>{try{return bridge?.[fn](...args)}catch(e){console.warn(fn,e)}};
 const parse=(str,fallback)=>{try{return JSON.parse(str)}catch{return fallback}};
 const storedSettings=read('settings',{});
-let settings=Object.assign({theme:'thermal',art:8,themeArt:{thermal:8,terminal:10},visualPools:{},mapEnabled:true,mapMotion:'subtle',mapCount:3,mapZoom:2.8,mapOpacity:78,last:'look',titleFont:'skin',artistFont:'skin',headingFont:'skin',mappingFont:'skin',textColor:'skin',indexColor:'skin',mappingColor:'skin',customThemes:[null,null,null],labelStyle:'transmission',linkProvider:'spotify',floatingStyle:'strip',discord:'1575781282145632357'},storedSettings);
+let settings=Object.assign({theme:'thermal',art:8,themeArt:{thermal:8,terminal:10},visualPools:{},mapEnabled:true,mapMotion:'subtle',mapCount:3,mapZoom:2.8,mapOpacity:78,last:'look',titleFont:'skin',artistFont:'skin',headingFont:'skin',mappingFont:'skin',themeInk:{},customThemes:[null,null,null],labelStyle:'transmission',linkProvider:'spotify',floatingStyle:'strip',discord:'1575781282145632357'},storedSettings);
 let customArts=[],previousArtList='',playlists=read('playlists',[]),tracks=[],state={},telegram={},folders=[],tab='player',sub='all',detail=null,query='',lastTrack='',previousLibrary='',previousFolders='',previousScan=false,seeking=false,toastTimer,previousPrimaryStatus="",barcodeTimer;
 const themeSpecs={
  thermal:{name:'Thermal archive',art:8,plate:'OPTICAL PLATE / 01',title:'faded',artist:'dry',heading:'faded',dark:false,ink:'#26372d',paper:'#f4f2e0'},
@@ -53,7 +53,33 @@ function migratedInk(old){
  const valid=c=>Object.prototype.hasOwnProperty.call(inkPalette,c);
  return {indexColor:valid(old.indexColor)?old.indexColor:'skin',mappingColor:valid(old.mappingColor)?old.mappingColor:'skin',textColor:valid(old.textColor)?old.textColor:([old.titleColor,old.artistColor,old.headingColor].find(c=>c!=='skin'&&valid(c))||'skin')};
 }
-Object.assign(settings,migratedInk(storedSettings));
+// Each visual family holds its own independent ink palette. Legacy global colours
+// are retained for the previously selected skin; untouched skins use their defaults.
+const inkChannels=['indexColor','mappingColor','textColor'];
+function themeInkFrom(old){
+ const bank={};
+ if(old.themeInk&&typeof old.themeInk==='object'&&!Array.isArray(old.themeInk)){
+  for(const key of Object.keys(themeSpecs)){
+   if(old.themeInk[key]&&typeof old.themeInk[key]==='object')bank[key]=migratedInk(old.themeInk[key]);
+  }
+ }else{
+  const key=Object.prototype.hasOwnProperty.call(themeSpecs,old.theme)?old.theme:'thermal';
+  bank[key]=migratedInk(old);
+ }
+ return bank;
+}
+settings.themeInk=themeInkFrom(storedSettings);
+function skinInk(){
+ const key=Object.prototype.hasOwnProperty.call(themeSpecs,settings.theme)?settings.theme:'thermal';
+ if(!settings.themeInk[key])settings.themeInk[key]=migratedInk({});
+ return settings.themeInk[key];
+}
+// Preserve the existing read/write vocabulary for the active skin and personal
+// forms, but serialize only the underlying per-skin palettes.
+for(const key of inkChannels){
+ Object.defineProperty(settings,key,{enumerable:false,configurable:true,get:()=>skinInk()[key],set:value=>{skinInk()[key]=Object.prototype.hasOwnProperty.call(inkPalette,value)?value:'skin'}});
+}
+for(const legacy of ['titleColor','artistColor','headingColor'])delete settings[legacy];
 const roleColor=role=>{const ink=settings[inkKey(role)];return Object.prototype.hasOwnProperty.call(inkPalette,ink)&&ink!=='skin'?ink:null};
 const labelStyles={transmission:'transmission / standby',vitrine:'vitrine',matter:'living matter',embedded:'embedded signal',hermetic:'hermetic archive',fractured:'fractured signal'};
 function normaliseLabelStyle(){if(!Object.prototype.hasOwnProperty.call(labelStyles,settings.labelStyle))settings.labelStyle='transmission'}
@@ -248,7 +274,7 @@ function fontSettings(pane){
  animated.append(btn('RESTORE SKIN TYPOGRAPHY',()=>{for(const role of Object.keys(roleKey))settings[roleKey[role]]='skin';persist();renderSettingsKeepPosition()}));pane.append(animated)
 }
 function colourSettings(pane){
- const card=node('div','setting');card.append(node('h2','','colour / ink'),node('p','note','Three independent ink channels. Skin default restores the curated palette.'));
+ const card=node('div','setting');card.append(node('h2','','colour / ink'),node('p','note','Three ink channels, remembered separately for each skin. Skin default restores only this skin’s curated palette.'));
  for(const [role,label] of Object.entries(inkLabels))choiceRow(card,label,inkPalette[settings[inkKey(role)]]||'Skin default',()=>selectInk(role));
  const specimen=node('div','type-preview ink-preview');
  const index=node('span','ink-index-sample','[ VEILRADIO. / 01 ]');index.style.color=roleColor('index')||'var(--ink)';
@@ -366,7 +392,7 @@ function renderSettings(){
   let links=node('div','setting');links.append(node('h2','','track links'));choiceRow(links,'Copy link service',settings.linkProvider==='youtube'?'YouTube':'Spotify',()=>modal('HERMETIC / TRACK LINKS','link service.',(body,foot)=>{for(const [id,name] of [['spotify','Spotify'],['youtube','YouTube']])body.append(btn(name,()=>{settings.linkProvider=id;persist();close();renderSettingsKeepPosition()}));foot.append(btn('CLOSE',close))}));links.append(node('p','note','Tap the song title or artist to copy its search link without changing the player appearance.'));pane.append(links);
   let card=node('div','setting');card.append(node('h2','','discord presence'),node('p','note','Android Rich Presence is not connected yet. SDK integration is required.'));let input=field(settings.discord,'Discord application ID');input.onchange=()=>{settings.discord=input.value.trim();persist()};card.append(input);pane.append(card);
   let tg=node('div','setting');tg.append(node('h2','','telegram'),node('p','note','Optional notification access detects Telegram media sessions, not chat messages. Nothing is sent to Discord.'));let status=node('p','note','Not connected');status.id='telegramStatus';tg.append(status,btn('OPEN NOTIFICATION ACCESS',()=>native('telegramPermission')));pane.append(tg)
- }pane.append(node('p','note','VEILRADIO. / HERMETIC • 01.09'));
+ }pane.append(node('p','note','VEILRADIO. / HERMETIC • 01.10'));
 }
 document.querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{sub=b.dataset.sub;detail=null;query='';renderLibrary();$('libraryPane').scrollTop=0});document.querySelectorAll('[data-setting]').forEach(b=>b.onclick=()=>{settings.last=b.dataset.setting;persist();renderSettings();$('settingsPane').scrollTop=0});
 $('play').onclick=$('cplay').onclick=togglePlay;$('next').onclick=$('cnext').onclick=()=>native('next');$('previous').onclick=$('cprev').onclick=()=>native('previous');$('title').onclick=$('compactTitle').onclick=spotify;$('artist').onclick=()=>musicLink(true);

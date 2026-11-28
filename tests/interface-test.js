@@ -164,3 +164,28 @@ assert.equal(run("roleColor('text')"),null);assert.equal(run("roleColor('mapping
 assert.equal(run("migratedInk({titleColor:'#ffffff',mappingColor:'#000000'}).textColor"),'#ffffff');
 assert.equal(run("migratedInk({textColor:'skin',titleColor:'#ffffff'}).textColor"),'skin');
 console.log('PASS: distinct static and animated title pickers, curated Flux/Vellum defaults, independent ink palette, saved forms and skin-only reset.');
+
+// Each skin has a distinct palette, including saved forms, reset, and restart.
+run("settings.theme='phosphor';settings.indexColor='#ddf5e7';settings.mappingColor='#ffffff';settings.textColor='#9fcfe1';persist()");
+run("settings.theme='closure';settings.indexColor='#fff1ed';settings.mappingColor='#d6c9e5';settings.textColor='#e9dac6';persist()");
+run("settings.theme='tube';persist()");
+assert.equal(run("roleColor('index')"),null);assert.equal(run("roleColor('mapping')"),null);assert.equal(run("roleColor('text')"),null);
+run("settings.theme='phosphor';persist();floatPlayer()");
+assert.equal(run("roleColor('index')"),'#ddf5e7');assert.equal(run("roleColor('mapping')"),'#ffffff');assert.equal(run("roleColor('text')"),'#9fcfe1');
+assert.equal(floatConfig.indexColor,'#ddf5e7');assert.equal(currentSpecimen.config.ink,'#ffffff');
+run("settings.theme='closure';persist();settings.last='ink';renderSettings()");
+assert.equal(run("roleColor('index')"),'#fff1ed');assert.equal(run("roleColor('mapping')"),'#d6c9e5');assert.equal(run("roleColor('text')"),'#e9dac6');
+run("saveThemeSlot(2)");
+descendants(ids.settingsPane).find(e=>e.textContent==='RESTORE SKIN COLOURS').onclick();
+assert.equal(run("roleColor('index')"),null);assert.equal(run("roleColor('text')"),null);
+run("settings.theme='phosphor';persist()");
+assert.equal(run("roleColor('text')"),'#9fcfe1');assert.equal(run("roleColor('index')"),'#ddf5e7');
+run("loadThemeSlot(2)");
+assert.equal(run("settings.theme"),'closure');assert.equal(run("roleColor('text')"),'#e9dac6');
+assert.equal(run("settings.themeInk.phosphor.textColor"),'#9fcfe1');
+const stored=JSON.parse(map.get('settings'));
+assert.equal(stored.themeInk.closure.textColor,'#e9dac6');assert.equal(stored.themeInk.phosphor.indexColor,'#ddf5e7');assert(!('indexColor' in stored));
+assert.equal(run("themeInkFrom({theme:'closure',indexColor:'#ffffff',textColor:'#000000'}).closure.textColor"),'#000000');
+assert.equal(run("themeInkFrom({theme:'closure',indexColor:'#ffffff',textColor:'#000000'}).phosphor"),undefined);
+assert.deepEqual(JSON.parse(run("JSON.stringify(themeInkFrom(JSON.parse(JSON.stringify(settings))))")),stored.themeInk);
+console.log('PASS: independent skin palettes switch, persist, reset, migrate and restore from personal forms without cross-skin leakage.');

@@ -1,4 +1,4 @@
-name: Veilradio Hermetic Android 1.09
+name: Veilradio Hermetic Android 1.10
 on:
   push:
     branches: [veilradio-hermetic]
@@ -38,19 +38,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           mkdir -p output previous
-          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.09.apk
+          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.10.apk
           SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.09.apk
+          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.10.apk
           echo "Building side-by-side edition to preserve existing app and data."
           gradle :app:assembleDebug -PparallelInstall --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.09-side-by-side.apk
-          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.09-side-by-side.apk
+          cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Hermetic-1.10-side-by-side.apk
+          "$SIGNER" verify --verbose output/Veilradio-Hermetic-1.10-side-by-side.apk
           for f in output/*.apk; do
             "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$f" | sed -n '1,12p'
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: Veilradio-Hermetic-1.09
+          name: Veilradio-Hermetic-1.10
           path: output/*.apk
       - name: Publish refined Hermetic APK
         if: github.ref == 'refs/heads/veilradio-hermetic'
@@ -58,6 +58,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if ! gh release view veilradio-hermetic-1.09 >/dev/null 2>&1; then
-            gh release create veilradio-hermetic-1.09 output/*.apk --target "$GITHUB_SHA" --title "Veilradio Hermetic 1.09 — living typography" --notes "Inset optical halos for checkbox and visual-library selection; dedicated living typography and independent ink controls; curated Flux and Vellum defaults. Side-by-side edition preserves the previous app and its data; playlists do not migrate automatically. Device QA pending." --prerelease --latest=false
+          if ! gh release view veilradio-hermetic-1.10 >/dev/null 2>&1; then
+            gh release create veilradio-hermetic-1.10 output/*.apk --target "$GITHUB_SHA" --title "Veilradio Hermetic 1.10 — individual ink palettes" --notes "Inset optical halos for checkbox and visual-library selection; dedicated individual ink palettes and independent ink controls; curated Flux and Vellum defaults. Side-by-side edition preserves the previous app and its data; playlists do not migrate automatically. Device QA pending." --prerelease --latest=false
           fi

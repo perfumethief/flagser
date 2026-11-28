@@ -17,7 +17,7 @@ const server=http.createServer((req,res)=>{
   await page.addInitScript(()=>{
    window.playingState={ready:true,id:'01',title:'fragged aht',artist:'Wokeups',position:56000,duration:120000,playing:true,repeat:true,primaryStatus:'ready'};
    window.Native={state:()=>JSON.stringify(window.playingState),library:()=>JSON.stringify([{id:'01',title:'fragged aht',artist:'Wokeups'},{id:'02',title:'who got me / left behind',artist:'Wokeups'}]),folders:()=>'[]',customArt:()=>'[]',customFonts:()=>'[]',telegram:()=>'{}'};
-   localStorage.setItem('settings',JSON.stringify({theme:'phosphor'}));
+   if(!localStorage.getItem('settings'))localStorage.setItem('settings',JSON.stringify({theme:'phosphor'}));
   });
   await page.goto('http://127.0.0.1:'+server.address().port+'/index.html');
   await page.waitForTimeout(1400);await page.evaluate(()=>document.fonts.ready);
@@ -99,6 +99,22 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#artist').evaluate(e=>getComputedStyle(e).color),'rgb(214, 201, 229)');
   assert.equal(await page.locator('#artist').evaluate(e=>getComputedStyle(e).fontFamily.split(',')[0]),'Vellum');
   assert.equal(await page.locator('#shell').getAttribute('data-title-type'),'projection');
+  await page.evaluate(()=>{settings.theme='phosphor';settings.indexColor='#ddf5e7';settings.mappingColor='#e5f0e9';settings.textColor='#ffffff';persist();settings.last='layout';show('settings')});
+  await page.locator('.theme-card').filter({hasText:'Hermetic Closure'}).click();
+  assert.equal(await page.evaluate(()=>roleColor('index')),'#9fcfe1');
+  assert.equal(await page.evaluate(()=>roleColor('text')),'#d6c9e5');
+  await page.locator('[data-setting=ink]').click();
+  await page.getByRole('button',{name:'RESTORE SKIN COLOURS'}).click();
+  assert.equal(await page.evaluate(()=>roleColor('text')),null);
+  await page.locator('[data-setting=layout]').click();
+  await page.locator('.theme-card').filter({hasText:'Phosphor trace'}).click();
+  assert.equal(await page.evaluate(()=>roleColor('index')),'#ddf5e7');
+  assert.equal(await page.evaluate(()=>roleColor('mapping')),'#e5f0e9');
+  assert.equal(await page.evaluate(()=>roleColor('text')),'#ffffff');
+  await page.reload();await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(()=>roleColor('text')),'#ffffff');
+  assert.equal(await page.evaluate(()=>settings.themeInk.closure.textColor),'skin');
+  console.log('PASS: palette restored after real skin switching and page reload; skin reset does not affect other layouts.');
   console.log('PASS: full checkbox and selection bloom margins on 320–480px, six settings tabs, independent ink and living type.');
   console.log('PASS: live transmission wording in seven skins, amber repeat state, and unclipped slider halos at both endpoints.');
   assert.deepEqual(errors,[]);

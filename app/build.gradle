@@ -3,12 +3,12 @@ android {
     namespace 'com.veilradio.hermetic'
     compileSdk 35
     defaultConfig {
-        applicationId (project.hasProperty('parallelInstall') ? 'com.veilradio.hermetic.v109' : 'com.veilradio.hermetic')
-        manifestPlaceholders = [appLabel: project.hasProperty('parallelInstall') ? 'veilradio. hermetic / 1.09' : 'veilradio. hermetic']
+        applicationId (project.hasProperty('parallelInstall') ? 'com.veilradio.hermetic.v110' : 'com.veilradio.hermetic')
+        manifestPlaceholders = [appLabel: project.hasProperty('parallelInstall') ? 'veilradio. hermetic / 1.10' : 'veilradio. hermetic']
         minSdk 24
         targetSdk 34
-        versionCode 6
-        versionName '1.09'
+        versionCode 7
+        versionName '1.10'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
