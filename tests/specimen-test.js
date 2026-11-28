@@ -62,7 +62,7 @@ async function main(){
  shell.dataset.tab='settings';mapping.layout();render(12000);assert(motionCanvas.hidden&&!frames.size);
  console.log('PASS: live background and specimen pixels share the exact canvas; stationary boxes follow live frames; mapping off, reduced-motion and hidden-page behavior.');
  shell.dataset.tab='player';
- mapping.update('art/15.webp',{...config,wallpaperVideo:'motion/15.mp4'});
+ mapping.update('art/20.webp',{...config,wallpaperVideo:'motion/20.mp4'});
  await new Promise(r=>setTimeout(r,200));
  render(14000);
  assert(fakeVideo.loop&&fakeVideo.muted&&fakeVideo.playsInline&&!fakeVideo.paused);

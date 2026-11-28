@@ -7,13 +7,15 @@ const storedSettings=read('settings',{});
 let settings=Object.assign({theme:'thermal',art:8,themeArt:{thermal:8,terminal:10},visualPools:{},mapEnabled:true,mapMotion:'subtle',mapCount:3,mapZoom:2.8,mapOpacity:78,last:'look',titleFont:'skin',artistFont:'skin',headingFont:'skin',mappingFont:'skin',themeInk:{},customThemes:[null,null,null],labelStyle:'transmission',linkProvider:'spotify',floatingStyle:'strip',discord:'1575781282145632357'},storedSettings);
 let customArts=[],previousArtList='',playlists=read('playlists',[]),tracks=[],state={},telegram={},folders=[],tab='player',sub='all',detail=null,query='',lastTrack='',previousLibrary='',previousFolders='',previousScan=false,seeking=false,toastTimer,previousPrimaryStatus="",barcodeTimer;
 const themeSpecs={
- thermal:{name:'Thermal archive',art:8,plate:'OPTICAL PLATE / 01',title:'faded',artist:'dry',heading:'faded',mapping:'index',dark:false,ink:'#26372d',paper:'#f4f2e0'},
- terminal:{name:'Command console',art:10,plate:'AUDIO TERMINAL / 02',title:'faded',artist:'dry',heading:'faded',mapping:'index',dark:true,ink:'#ddf5e7',paper:'#071e1b'},
- tube:{name:'Tube label',art:8,plate:'HYAL / 03',title:'field',artist:'field',heading:'index',mapping:'index',dark:false,ink:'#18382b',paper:'#f6f3e2'},
- botanical:{name:'Botanical voucher',art:9,plate:'HERBARIUM / 04',title:'faded',artist:'dry',heading:'optical',mapping:'index',dark:false,ink:'#353241',paper:'#f0e8ee'},
- instrument:{name:'ISO instrument',art:10,plate:'MIGRATIO / 05',title:'iso',artist:'index',heading:'iso',mapping:'iso',dark:true,ink:'#e5f0e9',paper:'#132d30'},
- phosphor:{name:'Phosphor trace',art:11,plate:'VITREUM / 06',title:'phosphor',artist:'index',heading:'iso',mapping:'iso',dark:true,ink:'#c9fff0',paper:'#061b17'},
- closure:{name:'Hermetic Closure',art:12,plate:'CLOSURE / 07',title:'projection',artist:'vellum',heading:'field',mapping:'field',dark:true,ink:'#fff1ed',paper:'#413035'}
+ thermal:{name:'HYAL',art:8,plate:'HYAL / 01',title:'faded',artist:'dry',heading:'faded',mapping:'index',dark:false,ink:'#26372d',paper:'#f4f2e0'},
+ terminal:{name:'Console',art:10,plate:'CONSOLE / 02',title:'faded',artist:'dry',heading:'faded',mapping:'index',dark:true,ink:'#ddf5e7',paper:'#071e1b'},
+ tube:{name:'Tube label',art:8,plate:'TUBE LABEL / 03',title:'field',artist:'field',heading:'index',mapping:'index',dark:false,ink:'#18382b',paper:'#f6f3e2'},
+ botanical:{name:'Organza',art:9,plate:'ORGANZA / 04',title:'faded',artist:'dry',heading:'optical',mapping:'index',dark:false,ink:'#353241',paper:'#f0e8ee'},
+ instrument:{name:'Instrument',art:10,plate:'INSTRUMENT / 05',title:'iso',artist:'index',heading:'iso',mapping:'iso',dark:true,ink:'#e5f0e9',paper:'#132d30'},
+ phosphor:{name:'Membrane',art:11,plate:'MEMBRANE / 06',title:'phosphor',artist:'index',heading:'iso',mapping:'iso',dark:true,ink:'#c9fff0',paper:'#061b17'},
+ closure:{name:'Closure',art:12,plate:'CLOSURE / 07',title:'projection',artist:'vellum',heading:'field',mapping:'field',dark:true,ink:'#fff1ed',paper:'#413035'},
+ vitrine:{name:'Etched Glass',art:19,plate:'VITRINE / 08',title:'vellum',artist:'faded',heading:'field',mapping:'index',dark:true,ink:'#f6faff',paper:'#445563',mappingInk:'#f6faff'},
+ petals:{name:'Falling Petals',art:20,plate:'PETALS / 09',title:'vellum',artist:'faded',heading:'field',mapping:'index',dark:true,ink:'#ffffff',paper:'#49445a',mappingInk:'#ffffff',mappingGlow:'#e7d3ff'}
 };
 const themes=Object.fromEntries(Object.entries(themeSpecs).map(([k,v])=>[k,v.name]));
 const typography={
@@ -54,15 +56,18 @@ const roleFont=role=>{
  return typography[id]?.family&&(role!=='mapping'||mappingFonts.has(id))?id:(activeTheme()[role]||activeTheme().heading);
 };
 const inkPalette={skin:'Skin default', '#ffffff':'Porcelain white','#000000':'Black','#26372d':'Mineral green','#ddf5e7':'Phosphor mint','#353241':'Iris ink','#e5f0e9':'Sea mist','#fff1ed':'Rose veil','#413035':'Membrane wine','#d6c9e5':'Lilac dew','#9fcfe1':'Icy blue','#e9dac6':'Vellum cream','#56666f':'Slate'};
+const fluxPalette={skin:{name:'Skin default',core:null,halo:null},gold:{name:'Gold glow',core:'#fff0a7',halo:'#ffc52f'},black:{name:'Black',core:'#000000',halo:null},white:{name:'White',core:'#ffffff',halo:'#f0f5ff'},lime:{name:'Lime green glow',core:'#baff75',halo:'#62ff00'},red:{name:'Red glow',core:'#ff645b',halo:'#ff2525'}};
+const validFlux=id=>Object.prototype.hasOwnProperty.call(fluxPalette,id);
+const fluxInk=()=>fluxPalette[settings.fluxColor]?.core||null;
 const inkLabels={index:'Index / uppercase',mapping:'Specimen mapping',text:'Other typography'};
 const inkKey=role=>role==='index'?'indexColor':role==='mapping'?'mappingColor':'textColor';
 function migratedInk(old){
  const valid=c=>Object.prototype.hasOwnProperty.call(inkPalette,c);
- return {indexColor:valid(old.indexColor)?old.indexColor:'skin',mappingColor:valid(old.mappingColor)?old.mappingColor:'skin',textColor:valid(old.textColor)?old.textColor:([old.titleColor,old.artistColor,old.headingColor].find(c=>c!=='skin'&&valid(c))||'skin')};
+ return {fluxColor:validFlux(old.fluxColor)?old.fluxColor:'skin',indexColor:valid(old.indexColor)?old.indexColor:'skin',mappingColor:valid(old.mappingColor)?old.mappingColor:'skin',textColor:valid(old.textColor)?old.textColor:([old.titleColor,old.artistColor,old.headingColor].find(c=>c!=='skin'&&valid(c))||'skin')};
 }
 // Each visual family holds its own independent ink palette. Legacy global colours
 // are retained for the previously selected skin; untouched skins use their defaults.
-const inkChannels=['indexColor','mappingColor','textColor'];
+const inkChannels=['indexColor','mappingColor','textColor','fluxColor'];
 function themeInkFrom(old){
  const bank={};
  if(old.themeInk&&typeof old.themeInk==='object'&&!Array.isArray(old.themeInk)){
@@ -84,7 +89,7 @@ function skinInk(){
 // Preserve the existing read/write vocabulary for the active skin and personal
 // forms, but serialize only the underlying per-skin palettes.
 for(const key of inkChannels){
- Object.defineProperty(settings,key,{enumerable:false,configurable:true,get:()=>skinInk()[key],set:value=>{skinInk()[key]=Object.prototype.hasOwnProperty.call(inkPalette,value)?value:'skin'}});
+ Object.defineProperty(settings,key,{enumerable:false,configurable:true,get:()=>skinInk()[key],set:value=>{skinInk()[key]=(key==='fluxColor'?validFlux(value):Object.prototype.hasOwnProperty.call(inkPalette,value))?value:'skin'}});
 }
 for(const legacy of ['titleColor','artistColor','headingColor'])delete settings[legacy];
 const roleColor=role=>{const ink=settings[inkKey(role)];return Object.prototype.hasOwnProperty.call(inkPalette,ink)&&ink!=='skin'?ink:null};
@@ -104,17 +109,20 @@ function applyTypography(){
   shell.dataset[role+'Ink']=roleColor(role)?'custom':'skin';
   shell.style.setProperty('--'+role+'-color',roleColor(role)||'var(--ink)');
  }
- shell.dataset.projectionInk=roleColor('text')||'skin';
+ shell.dataset.projectionInk=fluxInk()||roleColor('text')||'skin';
+ shell.dataset.fluxColor=settings.fluxColor;
+ shell.style.setProperty('--flux-core',fluxInk()||roleColor('text')||'var(--ink)');
+ shell.style.setProperty('--flux-halo',fluxPalette[settings.fluxColor]?.halo||'transparent');
 }
-const artworkNames={1:'Iridescent veil',2:'Botanical plate',3:'Rose specimen',4:'Silken membrane',5:'Petal study',6:'Green dew',7:'Petal blur',8:'HYAL',9:'ENVELOPPE',10:'MIGRATIO',11:'VITREUM',12:'HERMETIC CLOSURE',13:'ENVELOPPE / LIVING',14:'CLOSURE / BREATHING',15:'LEPIDOPTERA / PRISM',16:'TULIPA / CONDENSATION',17:'LEXICON / WOVEN MATTER',18:'VITRINE / ANOMALIA'};
-const motionArt={13:{poster:9,mode:'iris'},14:{poster:12,mode:'film'},15:{poster:15,video:'motion/15.mp4',dark:true},16:{poster:16,video:'motion/16.mp4',dark:true},17:{poster:17,video:'motion/17.mp4',dark:true}};
+const artworkNames={1:'Iridescent veil',2:'Botanical plate',3:'Rose specimen',4:'Silken membrane',5:'Petal study',6:'Green dew',7:'Petal blur',8:'HYAL',9:'ENVELOPPE',10:'MIGRATIO',11:'VITREUM',12:'HERMETIC CLOSURE',13:'ENVELOPPE / LIVING',14:'CLOSURE / BREATHING',16:'TULIPA / CONDENSATION',17:'LEXICON / WOVEN MATTER',19:'VITRINE / ETCHED GLASS',20:'FALLING PETALS'};
+const motionArt={13:{poster:9,mode:'iris'},14:{poster:12,mode:'film'},16:{poster:16,video:'motion/16.mp4',dark:true},17:{poster:17,video:'motion/17.mp4',dark:true},20:{poster:20,video:'motion/20.mp4'}};
 const node=(tag,cls,txt)=>{let e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 function btn(label,fn,cls=''){const e=node('button',cls,label);e.type='button';e.onclick=fn;return e}
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2100)}
 function persist(){normaliseMappingFont();save('settings',settings);applySettings()}
 function applySettings(){if(!themeSpecs[settings.theme])settings.theme='thermal';shell.dataset.theme=settings.theme;shell.dataset.dark=String(activeTheme().dark);shell.dataset.float=settings.floatingStyle;shell.dataset.titleType=roleFont('title');
  $('registerPlate').textContent=activeTheme().plate;applyTypography();updateTransmissionLabel();applyArt();renderNav();window.FilmProjection?.sync()}
-function artworkList(){return [8,9,10,11,12,13,14,15,16,17,18,1,2,3,4,5,6,7,...customArts]}
+function artworkList(){return [8,9,10,11,12,13,14,16,17,19,20,1,2,3,4,5,6,7,...customArts]}
 function artworkUrl(i){return typeof i==='number'?'art/'+(motionArt[i]?.poster||i)+'.webp':/^(u-[a-z0-9-]+\.webp)$/.test(i)?'/user-art/'+i:'art/8.webp'}
 // Every visual family has its own bank. Its curated original is an immutable member.
 function visualPool(theme=settings.theme){
@@ -129,6 +137,7 @@ function visualPool(theme=settings.theme){
  pool.mode=pool.mode==='all'?'all':'selected';
  const valid=i=>typeof i==='number'?Object.prototype.hasOwnProperty.call(artworkNames,i):typeof i==='string'&&/^u-[a-z0-9-]+\.webp$/.test(i);
  pool.selected=[...new Set([base,...(Array.isArray(pool.selected)?pool.selected.filter(valid):[])])];
+ if(!valid(pool.current))pool.current=base;
  return pool;
 }
 function rotationList(theme=settings.theme){
@@ -165,7 +174,7 @@ function removeArtworkFromPools(id){
  }
  save('settings',settings);
 }
-function applyArt(){const i=currentArtwork(),url=artworkUrl(i),motion=motionArt[i];shell.dataset.artTone=motion?.dark?'dark':'skin';$('art').style.backgroundImage='url("'+url+'")';window.Specimen.update(url,{enabled:settings.mapEnabled,wallpaperMotion:motion?.mode||'',wallpaperVideo:motion?.video||'',motion:settings.mapMotion,count:settings.mapCount,zoom:settings.mapZoom,opacity:settings.mapOpacity,ink:roleColor('mapping')||(motion?.dark?'#d9eaff':activeTheme().dark?'#e2fff1':activeTheme().ink),theme:settings.theme,font:typography[roleFont('mapping')].family})}
+function applyArt(){const i=currentArtwork(),url=artworkUrl(i),motion=motionArt[i];shell.dataset.artTone=motion?.dark?'dark':'skin';$('art').style.backgroundImage='url("'+url+'")';window.Specimen.update(url,{enabled:settings.mapEnabled,wallpaperMotion:motion?.mode||'',wallpaperVideo:motion?.video||'',motion:settings.mapMotion,count:settings.mapCount,zoom:settings.mapZoom,opacity:settings.mapOpacity,ink:roleColor('mapping')||(motion?.dark?'#d9eaff':activeTheme().mappingInk||(activeTheme().dark?'#e2fff1':activeTheme().ink)),glow:activeTheme().mappingGlow||'',theme:settings.theme,font:typography[roleFont('mapping')].family})}
 function renderNav(){const names={player:'player',playlists:'archive',settings:'settings'};$('nav').replaceChildren(...Object.keys(names).map(t=>btn(names[t],()=>show(t),'nav-item'+(t===tab?' active':''))))}
 function show(t){if(!$(t))return;tab=t;shell.dataset.tab=t;for(const p of document.querySelectorAll('.page'))p.hidden=p.id!==t;renderNav();if(t==='playlists')renderLibrary();if(t==='settings')renderSettings();window.Specimen.layout();window.FilmProjection?.sync()}
 const secs=ms=>{let s=Math.floor(Math.max(0,ms||0)/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
@@ -279,7 +288,22 @@ function fontSettings(pane){
  const specimen=node('div','type-preview');specimen.append(node('span','preview-heading','[ VEILRADIO. / 01 ]'),node('div','preview-title','veilradio.'),node('div','preview-artist','veilradio.'));card.append(specimen);pane.append(card);
  const animated=node('div','setting');animated.append(node('h2','','animated typography'),node('p','note','Living type / optical motion. Applied to song titles only.'));
  choiceRow(animated,'Song title effect',roleFont('title')==='projection'?'Flux / Projection':'Static / off',()=>selectFont('title','animated'));
+ choiceRow(animated,'Flux colour',fluxPalette[settings.fluxColor]?.name||'Skin default',selectFluxColour);
  animated.append(btn('RESTORE SKIN TYPOGRAPHY',()=>{for(const role of Object.keys(roleKey))settings[roleKey[role]]='skin';persist();renderSettingsKeepPosition()}));pane.append(animated)
+}
+function selectFluxColour(){
+ modal('HERMETIC / LIVING INK','flux colour.',(body,foot)=>{
+  const grid=node('div','ink-grid flux-grid');
+  for(const [id,colour] of Object.entries(fluxPalette)){
+   const selected=settings.fluxColor===id;
+   const b=btn('',()=>{settings.fluxColor=id;persist();close();renderSettingsKeepPosition()},'ink-choice'+(selected?' selected':''));
+   b.setAttribute('aria-pressed',String(selected));
+   const chip=node('span','flux-chip','veilradio.');
+   chip.dataset.flux=id;chip.style.setProperty('--chip-ink',colour.core||activeTheme().ink);chip.style.setProperty('--chip-halo',colour.halo||'transparent');
+   b.append(chip,node('small','',colour.name));grid.append(b)
+  }
+  body.append(grid,node('p','note','Animated Flux only. Each layout remembers its own colour.'));foot.append(btn('CLOSE',close))
+ })
 }
 function colourSettings(pane){
  const card=node('div','setting');card.append(node('h2','','colour / ink'),node('p','note','Three ink channels, remembered separately for each skin. Skin default restores only this skin’s curated palette.'));
@@ -287,7 +311,7 @@ function colourSettings(pane){
  const specimen=node('div','type-preview ink-preview');
  const index=node('span','ink-index-sample','[ VEILRADIO. / 01 ]');index.style.color=roleColor('index')||'var(--ink)';
  const mapping=node('span','ink-mapping-sample','[ F_01 / 2.6x ]');mapping.style.fontFamily='var(--mapping-font)';mapping.style.color=roleColor('mapping')||'var(--ink)';
- specimen.append(index,mapping,node('div','preview-title','veilradio.'),node('div','preview-artist','veilradio.'));card.append(specimen,btn('RESTORE SKIN COLOURS',()=>{for(const role of Object.keys(inkLabels))settings[inkKey(role)]='skin';persist();renderSettingsKeepPosition()}));pane.append(card)
+ specimen.append(index,mapping,node('div','preview-title','veilradio.'),node('div','preview-artist','veilradio.'));card.append(specimen,btn('RESTORE SKIN COLOURS',()=>{for(const role of Object.keys(inkLabels))settings[inkKey(role)]='skin';settings.fluxColor='skin';persist();renderSettingsKeepPosition()}));pane.append(card)
 }
 function artworkChoice(id,ix){
  const custom=typeof id==='string',locked=id===activeTheme().art,selected=rotationList().includes(id);
@@ -334,7 +358,7 @@ function themePicker(pane){
   b.setAttribute('aria-pressed',String(settings.theme===key));const thumb=node('span','theme-thumb '+key);thumb.style.backgroundImage='url('+artworkUrl(t.art)+')';
   const lab=node('div','thumb-label');lab.append(node('small','',t.plate),node('span','thumb-title','veilradio.'),node('small','','veilradio.'));lab.style.fontFamily=typography[t.title].family;const transport=node('span','thumb-transport','‹     ▶     ›');thumb.append(lab,transport);b.append(thumb,node('span','',t.name));grid.append(b);
  }
- card.append(grid,node('p','note','SEVEN FORMS / Each skin remembers its own visual selection.'));pane.append(card)
+ card.append(grid,node('p','note',String(Object.keys(themeSpecs).length).padStart(2,'0')+' FORMS / Each skin remembers its own visual selection.'));pane.append(card)
 }
 
 function accessionDigits(){return Array.from({length:12},()=>Math.floor(Math.random()*10)).join('')}
@@ -371,7 +395,7 @@ function selectInk(role){
 function selectLabel(){
  modal('HERMETIC / TRANSMISSION','standby wording.',(body,foot)=>{body.append(node('p','note','While a track plays, the label reads connected to ether.'));for(const [id,txt] of Object.entries(labelStyles)){body.append(btn(txt,()=>{settings.labelStyle=id;persist();close();renderSettingsKeepPosition()},'label-option'+(settings.labelStyle===id?' selected':'')))}foot.append(btn('CLOSE',close))})
 }
-const presetKeys=['theme','titleFont','artistFont','headingFont','mappingFont','textColor','indexColor','mappingColor','mapEnabled','mapMotion','mapCount','mapZoom','mapOpacity','floatingStyle','labelStyle'];
+const presetKeys=['theme','titleFont','artistFont','headingFont','mappingFont','textColor','indexColor','mappingColor','fluxColor','mapEnabled','mapMotion','mapCount','mapZoom','mapOpacity','floatingStyle','labelStyle'];
 function themeSlots(){if(!Array.isArray(settings.customThemes))settings.customThemes=[null,null,null];settings.customThemes=settings.customThemes.slice(0,3);while(settings.customThemes.length<3)settings.customThemes.push(null);return settings.customThemes}
 function saveThemeSlot(i){const data={};for(const k of presetKeys)data[k]=settings[k];data.pool=JSON.parse(JSON.stringify(visualPool()));themeSlots()[i]=data;persist();renderSettingsKeepPosition();toast('FORM '+(i+1)+' stored')}
 function loadThemeSlot(i){const slot=themeSlots()[i];if(!slot||!themeSpecs[slot.theme])return;for(const k of presetKeys)if(slot[k]!==undefined)settings[k]=slot[k];Object.assign(settings,migratedInk(slot));if(slot.pool)settings.visualPools[slot.theme]=JSON.parse(JSON.stringify(slot.pool));persist();renderSettingsKeepPosition();toast('FORM '+(i+1)+' loaded')}
@@ -406,7 +430,7 @@ document.querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{sub=b.dataset.
 $('play').onclick=$('cplay').onclick=togglePlay;$('next').onclick=$('cnext').onclick=()=>native('next');$('previous').onclick=$('cprev').onclick=()=>native('previous');$('title').onclick=$('compactTitle').onclick=spotify;$('artist').onclick=()=>musicLink(true);
 $('repeat').onclick=()=>native('repeat',!state.repeat);$('shuffle').onclick=()=>native('shuffle',!state.shuffle);
 $('seek').onpointerdown=()=>seeking=true;$('seek').oninput=()=>{$('elapsed').textContent=secs(+$('seek').value);$('seek').style.setProperty('--pct',100*(+$('seek').value)/Math.max(1,+$('seek').max)+'%');seeking=true};$('seek').onchange=()=>{native('seek',+$('seek').value);seeking=false};$('seek').onpointercancel=()=>seeking=false;
-function floatPlayer(){if(bridge){native('floatPlayer',JSON.stringify({art:String(motionArt[currentArtwork()]?.poster||currentArtwork()),theme:settings.theme,style:settings.floatingStyle,titleFont:typography[roleFont('title')].file,artistFont:typography[roleFont('artist')].file,headingFont:typography[roleFont('heading')].file,titleColor:roleColor('title')||'',artistColor:roleColor('artist')||'',headingColor:roleColor('heading')||'',indexColor:roleColor('index')||''}));return}shell.classList.add('compact-mode');$('compact').hidden=false}
+function floatPlayer(){if(bridge){native('floatPlayer',JSON.stringify({art:String(motionArt[currentArtwork()]?.poster||currentArtwork()),theme:settings.theme,style:settings.floatingStyle,titleFont:typography[roleFont('title')].file,artistFont:typography[roleFont('artist')].file,headingFont:typography[roleFont('heading')].file,titleColor:(roleFont('title')==='projection'&&fluxInk())||roleColor('title')||'',artistColor:roleColor('artist')||'',headingColor:roleColor('heading')||'',indexColor:roleColor('index')||''}));return}shell.classList.add('compact-mode');$('compact').hidden=false}
 $('logo').onclick=()=>show('player');$('more').onclick=floatPlayer;$('expand').onclick=()=>{shell.classList.remove('compact-mode');$('compact').hidden=true;window.Specimen.layout()};
 $('discord').onclick=()=>{settings.last='sharing';persist();show('settings')};
 document.addEventListener('contextmenu',e=>{if(!e.target.closest('input:not([type=range]),textarea'))e.preventDefault()});

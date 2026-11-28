@@ -107,6 +107,8 @@ public class FloatingPlayerService extends Service {
             case "botanical":ink=0xff353241;paper=0xfff0e8ee;line=0xffa095a7;accent=0xff726285;break;
             case "instrument":dark=true;ink=0xffe5f0e9;paper=0xff132d30;line=0xff739b9b;accent=0xffb2e8ea;break;
             case "closure":dark=true;ink=0xfffff1ed;paper=0xff413035;line=0xffa994a4;accent=0xffffd4e3;break;
+            case "vitrine":dark=true;ink=0xfff6faff;paper=0xff445563;line=0xffa2b6c4;accent=0xffe7efff;break;
+            case "petals":dark=true;ink=0xffffffff;paper=0xff49445a;line=0xffc9b4e5;accent=0xfff4eaff;break;
             case "phosphor":dark=true;ink=0xffc9fff0;paper=0xff061b17;line=0xff39947c;accent=0xff82ffcd;break;
             default:break;
         }
@@ -131,14 +133,14 @@ public class FloatingPlayerService extends Service {
     }
     private Bitmap background(String key){
         if(key==null)key="8";
-        try(InputStream in=key.matches("(?:[1-9]|1[0-2]|1[5-8])")?getAssets().open("art/"+key+".webp"):
+        try(InputStream in=key.matches("(?:[1-9]|1[0-2]|1[679]|20)")?getAssets().open("art/"+key+".webp"):
                 key.matches("u-[a-z0-9-]+\\.webp")?new FileInputStream(new File(new File(getFilesDir(),"artwork"),key)):getAssets().open("art/8.webp")){
             BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=2;
             return BitmapFactory.decodeStream(in,null,options);
         }catch(Exception e){return null;}
     }
     private String familyLabel(){
-        switch(theme){case "terminal":return "AUDIO / CONSOLE";case "botanical":return "HERBARIUM / 04";case "tube":return "HYAL / 03";case "instrument":return "MIGRATIO / 05";case "phosphor":return "VITREUM / 06";case "closure":return "CLOSURE / 07";default:return "ACCESSION / 01";}
+        switch(theme){case "terminal":return "CONSOLE / 02";case "botanical":return "ORGANZA / 04";case "tube":return "TUBE LABEL / 03";case "instrument":return "INSTRUMENT / 05";case "phosphor":return "MEMBRANE / 06";case "closure":return "CLOSURE / 07";case "vitrine":return "VITRINE / 08";case "petals":return "PETALS / 09";default:return "HYAL / 01";}
     }
     private void horizontalRule(LinearLayout column){
         View rule=new View(this);rule.setBackgroundColor(line);column.addView(rule,new LinearLayout.LayoutParams(-1,Math.max(1,dp(.6f))));

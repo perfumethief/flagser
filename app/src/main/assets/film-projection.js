@@ -11,11 +11,14 @@
  let colors=['#ffe0f4','#f8f3ff','#cefff6','#ffeed9','#e5d7ff'];
  let cores=['#fff4fc','#ffffff','#efffff','#fff9ed','#f9f2ff'];
  const defaultColors=colors.slice(),defaultCores=cores.slice();
- let inkKey='skin';
- function updateInk(ink){
-   if(inkKey===ink)return;
-   inkKey=ink;
-   colors=ink==='skin'?defaultColors:Array(5).fill(ink);
+ let inkKey='skin', haloEnabled=true;
+ const fluxHalos={gold:'#ffc52f',black:null,white:'#f0f5ff',lime:'#62ff00',red:'#ff2525'};
+ function updateInk(ink,variant){
+   const next=ink+'|'+variant;
+   if(inkKey===next)return;
+   inkKey=next;
+   haloEnabled=variant!=='black'&&ink!=='#000000';
+   colors=ink==='skin'?defaultColors:Array(5).fill(fluxHalos[variant]||ink);
    cores=ink==='skin'?defaultCores:Array(5).fill(ink);
    sprites=[];
  }
@@ -60,11 +63,11 @@
      const x=p.x+p.dx*.32+shake,y=p.y+p.dy*.31+(reduced.matches?0:.26*Math.sin(time*4.3+b));
      const spread=radius*(3.6+p.light*2.3+.31*Math.sin(time*1.7+a));
      // A very faint optical duplicate slides across the film at a different angle.
-     ctx.globalAlpha=.17*shimmer*(.5+p.light*.5);
+     ctx.globalAlpha=haloEnabled ? .17*shimmer*(.5+p.light*.5) : 0;
      ctx.drawImage(sprites[(p.color+2)%sprites.length],x-spread+p.dx*2+.65,y-spread+p.dy*2,spread*2,spread*2);
-     ctx.globalAlpha=(.24+.25*p.light)*shimmer;
+     ctx.globalAlpha=haloEnabled ? (.24+.25*p.light)*shimmer : 0;
      ctx.drawImage(sprites[p.color],x-spread,y-spread,spread*2,spread*2);
-     ctx.globalAlpha=.94;
+     ctx.globalAlpha=haloEnabled ? .94 : .87+.12*shimmer;
      ctx.fillStyle=cores[p.color];
      ctx.beginPath();ctx.arc(x,y,radius*(.91+.10*p.light),0,TAU);ctx.fill();
    }
@@ -79,8 +82,8 @@
    if([...text].some(c=>!Object.prototype.hasOwnProperty.call(glyphs,c))){clear();return}
    if(document.fonts&&!document.fonts.check('16px PhosphorMatrix'))return;
    const size=parseFloat(font.fontSize),line=parseFloat(font.lineHeight)||size*1.14;
-   const ink=shell.dataset.projectionInk||'skin';updateInk(ink);
-   const signature=[shell.dataset.theme,ink,text,rect.width,rect.height,size,line,reduced.matches].join('|');
+   const ink=shell.dataset.projectionInk||'skin',variant=shell.dataset.fluxColor||'skin';updateInk(ink,variant);
+   const signature=[shell.dataset.theme,ink,variant,text,rect.width,rect.height,size,line,reduced.matches].join('|');
    if(signature===key){if(!frame&&!reduced.matches)frame=requestAnimationFrame(draw);return}
    key=signature;stop();
    points=[];radius=Math.max(.8,size*.0375);

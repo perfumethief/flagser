@@ -55,7 +55,7 @@ const server=http.createServer((req,res)=>{
   assert(await page.getByText('PRIMARY / Download/veilplayer',{exact:true}).isVisible());
 
   // Both playback states must fit every visual family, not just the default.
-  for(const theme of ['thermal','terminal','tube','botanical','instrument','phosphor','closure']){
+  for(const theme of ['thermal','terminal','tube','botanical','instrument','phosphor','closure','vitrine','petals']){
    await page.evaluate(t=>{settings.theme=t;settings.labelStyle='transmission';playingState.playing=true;persist();refresh();show('player')},theme);
    for(const width of [320,392,480]){
     await page.setViewportSize({width,height:874});
@@ -108,14 +108,14 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#artist').evaluate(e=>getComputedStyle(e).fontFamily.split(',')[0]),'Vellum');
   assert.equal(await page.locator('#shell').getAttribute('data-title-type'),'projection');
   await page.evaluate(()=>{settings.theme='phosphor';settings.indexColor='#ddf5e7';settings.mappingColor='#e5f0e9';settings.textColor='#ffffff';persist();settings.last='layout';show('settings')});
-  await page.locator('.theme-card').filter({hasText:'Hermetic Closure'}).click();
+  await page.locator('.theme-card').filter({hasText:'Closure'}).click();
   assert.equal(await page.evaluate(()=>roleColor('index')),'#9fcfe1');
   assert.equal(await page.evaluate(()=>roleColor('text')),'#d6c9e5');
   await page.locator('[data-setting=ink]').click();
   await page.getByRole('button',{name:'RESTORE SKIN COLOURS'}).click();
   assert.equal(await page.evaluate(()=>roleColor('text')),null);
   await page.locator('[data-setting=layout]').click();
-  await page.locator('.theme-card').filter({hasText:'Phosphor trace'}).click();
+  await page.locator('.theme-card').filter({hasText:'Membrane'}).click();
   assert.equal(await page.evaluate(()=>roleColor('index')),'#ddf5e7');
   assert.equal(await page.evaluate(()=>roleColor('mapping')),'#e5f0e9');
   assert.equal(await page.evaluate(()=>roleColor('text')),'#ffffff');
@@ -130,8 +130,8 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('button',{name:'CLOSE',exact:true}).click();
   await page.locator('[data-setting=look]').click();
   assert.equal(await page.locator('.theme-card').count(),0);assert.equal(await page.locator('.visual-library').count(),1);
-  await page.locator('[data-setting=layout]').click();assert.equal(await page.locator('.theme-card').count(),7);
-  console.log('PASS: Tube Label curated default typography, mapping picker limited to precise fonts, Layout owns all seven skin choices.');
+  await page.locator('[data-setting=layout]').click();assert.equal(await page.locator('.theme-card').count(),9);
+  console.log('PASS: Tube Label curated default typography, mapping picker limited to precise fonts, Layout owns all nine skin choices.');
   // Real video rollover: capture the decoder, approach the seam and observe
   // the shared wallpaper canvas on every display tick. No poster/blank gap.
   const supportsVideo=await page.evaluate(()=>!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"'));
@@ -139,8 +139,8 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>{
     const create=document.createElement.bind(document);
     document.createElement=(tag,...args)=>{const e=create(tag,...args);if(tag==='video')window.testLiveVideo=e;return e};
-    settings.theme='phosphor';settings.mapEnabled=true;settings.mapMotion='off';
-    const pool=visualPool();pool.mode='selected';pool.selected=[11,15];pool.current=15;persist();show('player');
+    settings.theme='petals';settings.mapEnabled=true;settings.mapMotion='off';
+    const pool=visualPool();pool.mode='selected';pool.selected=[20];pool.current=20;persist();show('player');
    });
    // Poll via evaluate instead of waitForFunction: the production CSP forbids eval.
    const until=async(predicate,timeout)=>{const end=Date.now()+timeout;do{if(await page.evaluate(predicate))return;await page.waitForTimeout(80)}while(Date.now()<end);throw new Error('Video readiness/seek timeout')};
@@ -162,7 +162,7 @@ const server=http.createServer((req,res)=>{
    console.log('PASS: real decoded MP4 rollover retains the live canvas across the seam.');
   }else console.log('SKIP: browser has no H.264 decoder; synthetic decoder-gap test was run.');
   console.log('PASS: full checkbox and selection bloom margins on 320–480px, six settings tabs, independent ink and living type.');
-  console.log('PASS: live transmission wording in seven skins, amber repeat state, and unclipped slider halos at both endpoints.');
+  console.log('PASS: live transmission wording in nine skins, amber repeat state, and unclipped slider halos at both endpoints.');
   assert.deepEqual(errors,[]);
   console.log('PASS: responsive barcode fit at 320–480px, digit decoding and final lock, natural suspended ink, fixed playback controls, primary folder UI.');
  }finally{await browser.close();server.close()}

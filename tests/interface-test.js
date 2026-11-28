@@ -17,8 +17,8 @@ vm.runInContext(fs.readFileSync('app/src/main/assets/app.js','utf8'),ctx);
 const run=code=>vm.runInContext(code,ctx);
 const descendants=e=>[e,...e.children.flatMap(descendants)];const cards=(id,cls)=>descendants(ids[id]).filter(e=>e.className.split(' ').includes(cls));
 run("settings.last='layout';show('settings')");
-assert.equal(cards('settingsPane','theme-card').length,7);
-for(let i=0;i<7;i++){cards('settingsPane','theme-card')[i].onclick();assert.equal(run("settings.theme"),Object.keys(run('themeSpecs'))[i]);}
+assert.equal(cards('settingsPane','theme-card').length,9);
+for(let i=0;i<9;i++){cards('settingsPane','theme-card')[i].onclick();assert.equal(run("settings.theme"),Object.keys(run('themeSpecs'))[i]);}
 run("settings.theme='phosphor';settings.last='type';renderSettings();selectFont('title')");
 assert(ids.dialog.open);cards('dialogBody','font-option')[4].onclick();
 assert.equal(run("settings.titleFont"),'iso'); assert.equal(run("settings.artistFont"),'skin');
@@ -28,7 +28,7 @@ run("selectFont('heading')");cards('dialogBody','font-option')[2].onclick();asse
 run("settings.last='look';renderSettings();selectMotion()");assert.equal(cards('dialogBody','motion-option').length,3);cards('dialogBody','motion-option')[2].onclick();assert.equal(run('settings.mapMotion'),'dynamic');assert.equal(ids.dialog.open,false);
 run("settings.last='layout';renderSettings();selectFloating()");assert.equal(cards('dialogBody','choice-card').length,3);cards('dialogBody','choice-card')[2].onclick();run('floatPlayer()');assert.equal(floatConfig.theme,'phosphor');assert.equal(floatConfig.style,'pocket');assert(floatConfig.titleFont.includes('ISO-Optical'));assert(floatConfig.artistFont.includes('Phosphor'));assert(floatConfig.headingFont.includes('Dry'));
 custom='[{"id":"f-123.ttf","name":"Test specimen"}]';run('syncCustomFonts()');assert.equal(run("typography['f-123.ttf'].name"),'Test specimen');run("settings.titleFont='f-123.ttf';persist();floatPlayer()");assert.equal(floatConfig.titleFont,'user-font/f-123.ttf'); assert.equal(JSON.parse(map.get('settings')).titleFont,'f-123.ttf');
-console.log('PASS: seven skin choices; independent typography and persistence; motion/floating popups; native floating config; dynamic custom font registration.');
+console.log('PASS: nine skin choices; independent typography and persistence; motion/floating popups; native floating config; dynamic custom font registration.');
 
 const bank=()=>Array.from(run('rotationList()'));
 run("settings.theme='phosphor';settings.last='look';setVisualMode('skin')");
@@ -88,15 +88,15 @@ assert(/\.select-song input\[type=checkbox\]\{appearance:none/.test(stylesheet))
 assert(/\.select-song input\[type=checkbox\]:checked\{[^}]*--selection-halo/.test(stylesheet));
 console.log('PASS: bounded archive/settings sheet, preserved inner scroll, skin-native multi-select, filtering without selection loss, and modal state reset.');
 
-run("settings.theme='phosphor';setVisualMode('skin');toggleArtwork(15);floatPlayer()");
-assert.deepEqual(bank(),[11,15]);
-assert.equal(currentSpecimen.url,'art/15.webp');
-assert.equal(currentSpecimen.config.wallpaperVideo,'motion/15.mp4');
-assert.equal(currentSpecimen.config.ink,'#d9eaff');
-assert.equal(ids.shell.dataset.artTone,'dark');
-assert.equal(floatConfig.art,'15');
+run("settings.theme='phosphor';setVisualMode('skin');toggleArtwork(20);floatPlayer()");
+assert.deepEqual(bank(),[11,20]);
+assert.equal(currentSpecimen.url,'art/20.webp');
+assert.equal(currentSpecimen.config.wallpaperVideo,'motion/20.mp4');
+assert.equal(currentSpecimen.config.ink,'#e2fff1');
+assert.equal(ids.shell.dataset.artTone,'skin');
+assert.equal(floatConfig.art,'20');
 run("toggleArtwork(16);floatPlayer()");
-assert.deepEqual(bank(),[11,15,16]);
+assert.deepEqual(bank(),[11,16,20]);
 assert.equal(currentSpecimen.config.wallpaperVideo,'motion/16.mp4');
 assert.equal(floatConfig.art,'16');
 run("toggleArtwork(16)");
@@ -109,7 +109,7 @@ run("selectInk('mapping')");assert.equal(cards('dialogBody','ink-choice').length
 run("settings.last='layout';settings.theme='closure';renderSettings();saveThemeSlot(0);settings.theme='thermal';loadThemeSlot(0)");assert.equal(run("settings.theme"),'closure');assert.equal(run("themeSlots().length"),3);
 run("generateAccession()");assert(/^\d{12}$/.test(ids.barcodeText.textContent));
 run("settings.theme='thermal';setVisualMode('skin');toggleArtwork(17);floatPlayer()");assert.equal(currentSpecimen.config.wallpaperVideo,'motion/17.mp4');assert.equal(floatConfig.art,'17');
-run("toggleArtwork(18);floatPlayer()");assert.equal(currentSpecimen.url,'art/18.webp');assert.equal(floatConfig.art,'18');assert.equal(currentSpecimen.config.wallpaperVideo,'');
+run("toggleArtwork(19);floatPlayer()");assert.equal(currentSpecimen.url,'art/19.webp');assert.equal(floatConfig.art,'19');assert.equal(currentSpecimen.config.wallpaperVideo,'');
 console.log('PASS: separate specimen type and color, three saved forms, fixed twelve-digit stamp, organza video and vitrine still.');
 
 // Capture the actual sequence, including cancellation on a rapid track skip.
@@ -188,6 +188,17 @@ assert.equal(stored.themeInk.closure.textColor,'#e9dac6');assert.equal(stored.th
 assert.equal(run("themeInkFrom({theme:'closure',indexColor:'#ffffff',textColor:'#000000'}).closure.textColor"),'#000000');
 assert.equal(run("themeInkFrom({theme:'closure',indexColor:'#ffffff',textColor:'#000000'}).phosphor"),undefined);
 assert.deepEqual(JSON.parse(run("JSON.stringify(themeInkFrom(JSON.parse(JSON.stringify(settings))))")),stored.themeInk);
+run("settings.theme='closure';settings.titleFont='skin';settings.fluxColor='gold';persist();floatPlayer();selectFluxColour()");
+assert.equal(cards('dialogBody','ink-choice').length,6);
+assert.equal(ids.shell.dataset.projectionInk,'#fff0a7');assert.equal(floatConfig.titleColor,'#fff0a7');
+const fluxChoices=cards('dialogBody','ink-choice');
+fluxChoices[4].onclick();assert.equal(run("settings.fluxColor"),'lime');assert.equal(ids.shell.dataset.projectionInk,'#baff75');
+assert.equal(run("roleColor('text')"),'#e9dac6');
+run("saveThemeSlot(2);settings.theme='phosphor';settings.fluxColor='red';persist();settings.theme='closure';persist()");
+assert.equal(run("settings.fluxColor"),'lime');
+run("settings.fluxColor='black';persist();loadThemeSlot(2)");
+assert.equal(run("settings.fluxColor"),'lime');assert.equal(run("settings.themeInk.phosphor.fluxColor"),'red');
+console.log('PASS: five independent Flux colours, with isolated per-skin persistence and personal forms.');
 console.log('PASS: independent skin palettes switch, persist, reset, migrate and restore from personal forms without cross-skin leakage.');
 
 // Mapping uses only the curated precision faces, including all skin defaults.
@@ -200,6 +211,17 @@ for(const t of Object.keys(run('themeSpecs'))){
  run("settings.theme="+JSON.stringify(t)+";settings.mappingFont='vellum';persist()");
  assert.equal(run('settings.mappingFont'),'skin');assert(run("mappingFonts.has(roleFont('mapping'))"));
 }
-run("settings.last='layout';renderSettings()");assert.equal(cards('settingsPane','theme-card').length,7);
+run("settings.last='layout';renderSettings()");assert.equal(cards('settingsPane','theme-card').length,9);
 run("settings.last='look';renderSettings()");assert.equal(cards('settingsPane','theme-card').length,0);assert.equal(cards('settingsPane','visual-library').length,1);assert.equal(cards('settingsPane','range-row').length,3);
 console.log('PASS: mapping precision-font whitelist, saved override recovery, Tube Label defaults and skin picker only in Layout.');
+
+// New visual families remain distinct. Older removed IDs never remap to new assets.
+run("settings.theme='vitrine';settings.titleFont='skin';settings.artistFont='skin';settings.mappingFont='skin';setVisualMode('skin');floatPlayer()");
+assert.deepEqual(bank(),[19]);assert.equal(currentSpecimen.config.wallpaperVideo,'');assert.equal(currentSpecimen.config.ink,'#f6faff');assert.equal(currentSpecimen.config.glow,'');assert.equal(floatConfig.theme,'vitrine');assert.equal(floatConfig.art,'19');
+run("settings.theme='petals';setVisualMode('skin');floatPlayer()");
+assert.deepEqual(bank(),[20]);assert.equal(currentSpecimen.config.wallpaperVideo,'motion/20.mp4');assert.equal(currentSpecimen.config.ink,'#ffffff');assert.equal(currentSpecimen.config.glow,'#e7d3ff');assert.equal(floatConfig.theme,'petals');assert.equal(floatConfig.art,'20');
+run("settings.theme='thermal';settings.visualPools.thermal={mode:'selected',selected:[8,15,18],current:18};persist()");
+assert.deepEqual(bank(),[8]);assert.equal(run('currentArtwork()'),8);
+assert(!run('artworkList()').includes(15)&&!run('artworkList()').includes(18));
+assert.deepEqual(Array.from(run('Object.values(themes)')),['HYAL','Console','Tube label','Organza','Instrument','Membrane','Closure','Etched Glass','Falling Petals']);
+console.log('PASS: independent Etched Glass and Falling Petals skins, clean living wallpaper, optical glow, renamed labels and retired asset migration.');

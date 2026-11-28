@@ -44,3 +44,8 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 Font licensing for derivatives is included under `app/src/main/assets/fonts/` and `design/Veil-Index/`.
 
 1.06 also includes three saved personal forms, selectable accession wording, locked twelve-digit specimen numbers, colour swatches, and a Download/veilplayer folder-picker hint. Android still requires folder permission. LEXICON / WOVEN MATTER is an animated organza texture; VITRINE / ANOMALIA is a still.
+
+### Vitrine collection
+Two individual skin families: Etched Glass (VITRINE), with translucent, engraved-style controls over a clean static glass specimen; and Falling Petals, a separate white instrument with diffuse near-white lilac light and cropped, seam-smoothed local footage. Both use dynamic player text, live specimen sampling, and the existing per-skin preferences. Retired visuals are removed from rotation without reusing their IDs.
+
+Animated Flux offers independent gold, black, white, bright lime and red palettes, with a skin-default option. Each skin and personal form retains its own Flux colour.
