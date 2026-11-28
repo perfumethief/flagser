@@ -37,6 +37,7 @@ public class FloatingPlayerService extends Service {
     private Typeface titleFace, artistFace, headingFace, indexFace;
     private int ink=0xff26372d, paper=0xfff4f2e0, line=0xff808b7a, accent=0xff527664;
     private String style="strip", theme="thermal";
+    private int titleInk, artistInk;
     private boolean dark=false;
     private int overlayHeight=114;
     private final Handler timer=new Handler(Looper.getMainLooper());
@@ -105,14 +106,17 @@ public class FloatingPlayerService extends Service {
             case "tube":ink=0xff18382b;paper=0xfff6f3e2;line=0xff6d8a77;accent=0xff3d8060;break;
             case "botanical":ink=0xff353241;paper=0xfff0e8ee;line=0xffa095a7;accent=0xff726285;break;
             case "instrument":dark=true;ink=0xffe5f0e9;paper=0xff132d30;line=0xff739b9b;accent=0xffb2e8ea;break;
+            case "closure":dark=true;ink=0xfffff1ed;paper=0xff413035;line=0xffa994a4;accent=0xffffd4e3;break;
             case "phosphor":dark=true;ink=0xffc9fff0;paper=0xff061b17;line=0xff39947c;accent=0xff82ffcd;break;
             default:break;
         }
+        titleInk=customInk(c.optString("titleColor"),ink);artistInk=customInk(c.optString("artistColor"),ink);
         titleFace=face(c.optString("titleFont"),"fonts/Veilwriter-Faded.ttf");
         artistFace=face(c.optString("artistFont"),"fonts/Veilwriter-Dry.ttf");
         headingFace=face(c.optString("headingFont"),"fonts/Veilwriter-Dry.ttf");
         indexFace=face("fonts/Veil-Index-Regular.otf","Typewriter.otf");
     }
+    private int customInk(String value,int fallback){try{return value.matches("#[0-9A-Fa-f]{6}")?Color.parseColor(value):fallback;}catch(Exception e){return fallback;}}
     private TextView text(String s,float size,Typeface font,int colour){
         TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTypeface(font);t.setTextColor(colour);t.setGravity(Gravity.CENTER_VERTICAL);t.setSingleLine(true);t.setEllipsize(TextUtils.TruncateAt.END);t.setIncludeFontPadding(false);return t;
     }
@@ -127,21 +131,21 @@ public class FloatingPlayerService extends Service {
     }
     private Bitmap background(String key){
         if(key==null)key="8";
-        try(InputStream in=key.matches("(?:[1-9]|1[0-1])")?getAssets().open("art/"+key+".webp"):
+        try(InputStream in=key.matches("(?:[1-9]|1[0-2]|1[5-8])")?getAssets().open("art/"+key+".webp"):
                 key.matches("u-[a-z0-9-]+\\.webp")?new FileInputStream(new File(new File(getFilesDir(),"artwork"),key)):getAssets().open("art/8.webp")){
             BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=2;
             return BitmapFactory.decodeStream(in,null,options);
         }catch(Exception e){return null;}
     }
     private String familyLabel(){
-        switch(theme){case "terminal":return "AUDIO / CONSOLE";case "botanical":return "HERBARIUM / 04";case "tube":return "HYAL / 03";case "instrument":return "MIGRATIO / 05";case "phosphor":return "VITREUM / 06";default:return "ACCESSION / 01";}
+        switch(theme){case "terminal":return "AUDIO / CONSOLE";case "botanical":return "HERBARIUM / 04";case "tube":return "HYAL / 03";case "instrument":return "MIGRATIO / 05";case "phosphor":return "VITREUM / 06";case "closure":return "CLOSURE / 07";default:return "ACCESSION / 01";}
     }
     private void horizontalRule(LinearLayout column){
         View rule=new View(this);rule.setBackgroundColor(line);column.addView(rule,new LinearLayout.LayoutParams(-1,Math.max(1,dp(.6f))));
     }
     private LinearLayout trackLabel(boolean centered){
         LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setGravity(centered?Gravity.CENTER:Gravity.CENTER_VERTICAL);
-        title=text("your music.",centered?24:19,titleFace,ink);artist=text("a personal listening archive",centered?12:11,artistFace,ink);
+        title=text("your music.",centered?24:19,titleFace,titleInk);artist=text("a personal listening archive",centered?12:11,artistFace,artistInk);
         title.setGravity(centered?Gravity.CENTER:Gravity.CENTER_VERTICAL);artist.setGravity(centered?Gravity.CENTER:Gravity.CENTER_VERTICAL);artist.setAlpha(.83f);
         if(Build.VERSION.SDK_INT>=26)title.setAutoSizeTextTypeUniformWithConfiguration(12,centered?25:20,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         info.addView(title,new LinearLayout.LayoutParams(-1,0,centered?1.3f:1.15f));info.addView(artist,new LinearLayout.LayoutParams(-1,0,1));

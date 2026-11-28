@@ -4,6 +4,18 @@ const root=path.resolve(__dirname,'../app/src/main/assets');
 const assert=require('assert');
 GlobalFonts.registerFromPath(path.join(root,'fonts','Veil-Index-Regular.woff'),'Index');
 const canvas=createCanvas(412,915), ctx=canvas.getContext('2d');
+const motionCanvas=createCanvas(412,915);motionCanvas.hidden=true;
+const drawCalls=[],realDraw=ctx.drawImage.bind(ctx);ctx.drawImage=(...args)=>{drawCalls.push(args);return realDraw(...args)};
+const reduced={matches:false,addEventListener(){}};
+let fakeVideo;
+function createVideo(){
+ const v=createCanvas(360,800);
+ v.videoWidth=360;v.videoHeight=800;v.readyState=2;v.paused=true;
+ v.setAttribute=()=>{};v.removeAttribute=()=>{};v.load=()=>{};
+ v.play=()=>{v.paused=false;return Promise.resolve()};v.pause=()=>{v.paused=true};
+ v.getContext('2d').fillStyle='#124baf';v.getContext('2d').fillRect(0,0,360,800);
+ fakeVideo=v;return v;
+}
 const box=(x,y,w,h)=>({left:x,top:y,width:w,height:h,right:x+w,bottom:y+h});
 const shell={dataset:{tab:'player',theme:'thermal'},clientWidth:412,clientHeight:915,getBoundingClientRect:()=>box(0,0,412,915),classList:{contains:()=>false}};
 const panel={getBoundingClientRect:()=>box(18,626,376,244)};
@@ -12,11 +24,11 @@ const frames=new Map();let frameId=0;
 class LocalImage extends Image {
  set src(v){super.src=fs.readFileSync(path.join(root,v));}
 }
-const mctx=vm.createContext({console,Math,Number,String,JSON,performance:{now:()=>0},devicePixelRatio:1,Image:LocalImage,document:{getElementById:id=>id==='specimen'?canvas:shell,querySelector:q=>q==='header'?header:panel,createElement:()=>createCanvas(1,1),hidden:false,addEventListener(){}},window:{},matchMedia:()=>({matches:false,addEventListener(){}}),ResizeObserver:class{observe(){}},requestAnimationFrame:f=>{frames.set(++frameId,f);return frameId},cancelAnimationFrame:i=>frames.delete(i)});
+const mctx=vm.createContext({console,Math,Number,String,JSON,performance:{now:()=>0},devicePixelRatio:1,Image:LocalImage,document:{getElementById:id=>id==='specimen'?canvas:id==='artMotion'?motionCanvas:shell,querySelector:q=>q==='header'?header:panel,createElement:tag=>tag==='video'?createVideo():createCanvas(1,1),hidden:false,addEventListener(){}},window:{},matchMedia:()=>reduced,ResizeObserver:class{observe(){}},requestAnimationFrame:f=>{frames.set(++frameId,f);return frameId},cancelAnimationFrame:i=>frames.delete(i)});
 vm.runInContext(fs.readFileSync(path.join(root,'specimen.js'),'utf8'),mctx);
 const mapping=mctx.window.Specimen; const config={enabled:true,motion:'off',count:3,zoom:2.8,opacity:90};
 const pixels=()=>ctx.getImageData(0,0,canvas.width,canvas.height).data;
-function render(){const pending=[...frames.values()];frames.clear();pending.forEach(f=>f(2000));}
+function render(now=2000){const pending=[...frames.values()];frames.clear();drawCalls.length=0;pending.forEach(f=>f(now));}
 async function main(){
  mapping.update('art/8.webp',config);
  await new Promise(r=>setTimeout(r,200));
@@ -32,5 +44,43 @@ async function main(){
  shell.dataset.tab='settings';mapping.layout();render();
  assert(frames.size===0,'animation loop was not stopped off player');
  console.log('PASS: real image crop mapping, non-overlap, on/off, animation scheduling and hidden-tab shutdown.');
+ shell.dataset.tab='player';
+ mapping.update('art/9.webp',{...config,wallpaperMotion:'iris'});
+ await new Promise(r=>setTimeout(r,200));render(1000);
+ assert(!motionCanvas.hidden);assert(frames.size,'live artwork requires a frame loop even with specimen drift off');
+ const a1=motionCanvas.toBuffer('image/png'),crops1=drawCalls.filter(c=>c[0]===motionCanvas).map(c=>c.slice(1));
+ assert.equal(crops1.length,3,'all crop draws must read from the shared motion canvas');
+ const p1=Buffer.from(pixels());render(4200);
+ const a2=motionCanvas.toBuffer('image/png'),crops2=drawCalls.filter(c=>c[0]===motionCanvas).map(c=>c.slice(1));
+ assert(!a1.equals(a2),'animated wallpaper did not change');
+ assert(!p1.equals(Buffer.from(pixels())),'fixed-position crop did not update');
+ assert.deepEqual(crops1,crops2,'turning off specimen motion must keep sample positions locked');
+ mapping.update('art/9.webp',{...config,enabled:false,wallpaperMotion:'iris'});render(6000);
+ assert(!motionCanvas.hidden&&frames.size);assert(!pixels().some((v,i)=>i%4===3&&v>0),'hidden mapping must not stop wallpaper');
+ reduced.matches=true;mapping.layout();render(8000);assert(motionCanvas.hidden);assert(!frames.size);
+ reduced.matches=false;mapping.layout();render(10000);assert(!motionCanvas.hidden);
+ shell.dataset.tab='settings';mapping.layout();render(12000);assert(motionCanvas.hidden&&!frames.size);
+ console.log('PASS: live background and specimen pixels share the exact canvas; stationary boxes follow live frames; mapping off, reduced-motion and hidden-page behavior.');
+ shell.dataset.tab='player';
+ mapping.update('art/15.webp',{...config,wallpaperVideo:'motion/15.mp4'});
+ await new Promise(r=>setTimeout(r,200));
+ render(14000);
+ assert(fakeVideo.loop&&fakeVideo.muted&&fakeVideo.playsInline&&!fakeVideo.paused);
+ assert(!motionCanvas.hidden);
+ const v1=motionCanvas.toBuffer('image/png');
+ const vc1=drawCalls.filter(c=>c[0]===motionCanvas).map(c=>c.slice(1));
+ assert.equal(vc1.length,3);
+ fakeVideo.getContext('2d').fillStyle='#b865da';fakeVideo.getContext('2d').fillRect(0,0,360,800);
+ render(14100);
+ assert(!v1.equals(motionCanvas.toBuffer('image/png')),'decoded video frame not drawn');
+ assert.deepEqual(vc1,drawCalls.filter(c=>c[0]===motionCanvas).map(c=>c.slice(1)));
+ shell.dataset.tab='settings';mapping.layout();
+ assert(fakeVideo.paused&&motionCanvas.hidden&&!frames.size,'decoder continued outside player');
+ shell.dataset.tab='player';mapping.layout();assert(!fakeVideo.paused);
+ reduced.matches=true;mapping.layout();render(14200);assert(fakeVideo.paused&&!frames.size);
+ reduced.matches=false;mapping.layout();
+ const old=fakeVideo;
+ mapping.update('art/8.webp',config);assert(old.paused);
+ console.log('PASS: silent video loops, exact video-to-specimen crop registration, locked samples, pausing, reduced-motion and release on artwork change.');
 }
 main().catch(e=>{console.error(e);process.exit(1)});

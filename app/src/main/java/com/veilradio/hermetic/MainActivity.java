@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     private String floatConfig = "{}";
     private int safeTop=0, safeBottom=0;
     private WebView web;
+    private final Map<String,byte[]> motionClips = new HashMap<>();
     private MediaController player;
     private ListenableFuture<MediaController> future;
     private android.content.SharedPreferences prefs;
@@ -78,12 +79,15 @@ public class MainActivity extends Activity {
             .addPathHandler("/user-font/", this::serveFont).build();
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        // The built-in backgrounds are silent and must start without a tap.
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
         web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
-                return loader.shouldInterceptRequest(request.getUrl());
+                WebResourceResponse clip=serveMotionClip(request);
+                return clip!=null?clip:loader.shouldInterceptRequest(request.getUrl());
             }
             @Override public void onPageFinished(WebView v, String url) {
                 super.onPageFinished(v, url);
@@ -190,6 +194,9 @@ public class MainActivity extends Activity {
     }
     private void choose(boolean folder) {
         Intent i=new Intent(folder ? Intent.ACTION_OPEN_DOCUMENT_TREE : Intent.ACTION_OPEN_DOCUMENT);
+        if (folder && android.os.Build.VERSION.SDK_INT >= 26) {
+            i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/veilplayer"));
+        }
         if (!folder) { i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("audio/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); }
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(i, folder ? FOLDER : FILES);
@@ -357,6 +364,62 @@ public class MainActivity extends Activity {
             if(names!=null){Arrays.sort(names);for(String name:names)a.put(name);}
         }
         artworkList = a.toString();
+    }
+    // WebView's media decoder uses byte ranges when loading/looping MP4.
+    // Only the two bundled, same-origin silent clips may be served here.
+    private WebResourceResponse serveMotionClip(WebResourceRequest request) {
+        Uri url=request.getUrl();
+        String path=url.getPath();
+        if(!"https".equals(url.getScheme()) || !"appassets.androidplatform.net".equals(url.getHost()) ||
+                path==null || !path.matches("/assets/motion/(15|16)\\.mp4")) return null;
+        try {
+            byte[] data;
+            synchronized(motionClips) {
+                data=motionClips.get(path);
+                if(data==null){
+                    try(InputStream stream=getAssets().open(path.substring("/assets/".length()));
+                        ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                        byte[] buffer=new byte[16384]; int n;
+                        while((n=stream.read(buffer))!=-1)out.write(buffer,0,n);
+                        data=out.toByteArray();
+                    }
+                    motionClips.put(path,data);
+                }
+            }
+            long start=0,end=data.length-1;
+            String range=null;
+            for(Map.Entry<String,String> entry:request.getRequestHeaders().entrySet())
+                if("range".equalsIgnoreCase(entry.getKey()))range=entry.getValue();
+            Map<String,String> headers=new HashMap<>();
+            headers.put("Accept-Ranges","bytes");
+            boolean partial=range!=null;
+            if(partial){
+                try{
+                    if(!range.matches("bytes=([0-9]+-[0-9]*|-[0-9]+)"))throw new NumberFormatException();
+                    String[] limits=range.substring(6).split("-",-1);
+                    if(limits[0].isEmpty()){
+                        long tail=Long.parseLong(limits[1]);
+                        if(tail<=0)throw new NumberFormatException();
+                        start=Math.max(0,data.length-tail);
+                    }else{
+                        start=Long.parseLong(limits[0]);
+                        if(!limits[1].isEmpty())end=Math.min(end,Long.parseLong(limits[1]));
+                    }
+                    if(start<0||start>end||start>=data.length)throw new NumberFormatException();
+                }catch(NumberFormatException e){
+                    headers.put("Content-Range","bytes */"+data.length);
+                    return new WebResourceResponse("video/mp4",null,416,"Range Not Satisfiable",headers,new ByteArrayInputStream(new byte[0]));
+                }
+                headers.put("Content-Range","bytes "+start+"-"+end+"/"+data.length);
+            }
+            int length=(int)(end-start+1);
+            headers.put("Content-Length",Integer.toString(length));
+            return new WebResourceResponse("video/mp4",null,partial?206:200,partial?"Partial Content":"OK",
+                    headers,new ByteArrayInputStream(data,(int)start,length));
+        }catch(IOException|RuntimeException e){
+            android.util.Log.w("Veilradio","Living artwork unavailable",e);
+            return null;
+        }
     }
     private WebResourceResponse serveArtwork(String id) {
         // Only our own generated artwork names are allowed, never arbitrary app files.

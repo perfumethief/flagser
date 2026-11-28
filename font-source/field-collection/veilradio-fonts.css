@@ -1,0 +1,20 @@
+@font-face {font-family:'Veilradio Field Index';src:url('Veilradio-FieldIndex-Regular.otf') format('opentype');font-style:normal;font-weight:400;font-display:swap}
+@font-face {font-family:'Veilradio Vellum';src:url('Veilradio-Vellum-Italic.otf') format('opentype');font-style:italic;font-weight:400;font-display:swap}
+@font-face {font-family:'Veilradio Lumen';src:url('Veilradio-Lumen-Regular.otf') format('opentype');font-style:normal;font-weight:400;font-display:swap}
+.veil-fieldindex {font-family:'Veilradio Field Index',sans-serif;font-weight:400; font-style:normal}
+.veil-vellum {font-family:'Veilradio Vellum',Georgia,serif;font-weight:400;font-style:italic}
+.veil-lumen {
+  font-family:'Veilradio Lumen',sans-serif;font-weight:400;font-style:normal;
+  --lumen-ink:#d1fff3; --lumen-halo:#48bfae; --lumen-intensity:0.85; --scan-period:4px;
+  color:var(--lumen-ink);
+  position:relative; isolation:isolate;
+}
+.veil-lumen.lumen-lit {
+  background-image:repeating-linear-gradient(to bottom,var(--lumen-ink) 0px,var(--lumen-ink) calc(var(--scan-period) * .25),color-mix(in srgb,var(--lumen-ink) 20%,transparent) calc(var(--scan-period) * .25),color-mix(in srgb,var(--lumen-ink) 20%,transparent) calc(var(--scan-period) * .50),color-mix(in srgb,var(--lumen-ink) 65%,transparent) calc(var(--scan-period) * .50),var(--lumen-ink) var(--scan-period));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 calc(3px * var(--lumen-intensity)) var(--lumen-halo)) drop-shadow(0 0 calc(13px * var(--lumen-intensity)) color-mix(in srgb,var(--lumen-halo) 70%,transparent));
+}
+.veil-lumen.lumen-lit.lumen-solid {background-image:linear-gradient(var(--lumen-ink),var(--lumen-ink))}
+.veil-lumen.lumen-lit.lumen-breathing {animation:lumen-breath 4s ease-in-out infinite}
+@keyframes lumen-breath {0%,100%{opacity:.82}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.veil-lumen.lumen-breathing{animation:none}}

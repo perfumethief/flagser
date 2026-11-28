@@ -5,18 +5,19 @@ An independent Android music player prototype, with a new visual system. Veilrad
 ## Identity
 - Display name: veilradio. hermetic
 - Android application ID: `com.veilradio.hermetic`
-- Version name: 1.05 (refined preview, version code 2)
+- Version name: 1.06 (material studies, version code 3)
 - Separate application storage and permissions; import your music folders again. No automatic migration of playlists from the original player yet.
 
 ## Design foundation
 - Thermal Archive: botanical specimen imagery, archival typography, accession label and square controls.
 - Command Console: dark translucent terminal-inspired interface.
 - Tube Label, Botanical Voucher, ISO Instrument and Phosphor Trace: four additional scientific skin layouts.
-- Separate title, artist and heading font settings, including ISO Optical, Phosphor Matrix, Wire Veil, Aqua Cell, and user-imported OTF/TTF fonts.
+- Separate title, artist, heading and specimen mapping font and ink settings, including ISO Optical, Phosphor Matrix, Wire Veil, Aqua Cell, FIELD.INDEX, VELLUM, LUMEN and Projection.
 - Three skin-aware native floating players and custom in-app specimen motion / floating style previews.
 - Edge-to-edge display with transparent system bars and cutout-aware control spacing.
 - Actual Faded/Dry Veilwriter and Veil Index fonts, plus the established wordmark font.
 - Specimen mapping: actual image samples, scientific registration lines and labels, an optional animated layer that works with selected or imported wallpaper. Settings control overlay visibility, count, magnification, opacity and animation; the original images remain untouched.
+- Living artworks: ENVELOPPE / LIVING, CLOSURE / BREATHING, LEPIDOPTERA / PRISM (the supplied butterfly MP4), and TULIPA / CONDENSATION (a sixteen-second photoreal floral specimen with gently breathing buds and moving original photographed dew). Both MP4s are silent, offline, and draw to the same canvas sampled by the mapping overlay. Animation pauses outside the full player and under reduced-motion preferences; the native floating player uses a still poster.
 - Existing audio engine, Media3 media session, local folder scanning, playlist/metadata functionality, volume and floating player baseline are adapted from the original Android source.
 - Experimental mode is excluded.
 
@@ -41,3 +42,5 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - The independent project is built on the veilradio-hermetic branch; the original app and other branches remain unchanged.
 
 Font licensing for derivatives is included under `app/src/main/assets/fonts/` and `design/Veil-Index/`.
+
+1.06 also includes three saved personal forms, selectable accession wording, locked twelve-digit specimen numbers, colour swatches, and a Download/veilplayer folder-picker hint. Android still requires folder permission. LEXICON / WOVEN MATTER is an animated organza texture; VITRINE / ANOMALIA is a still.
