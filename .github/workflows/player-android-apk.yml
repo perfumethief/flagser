@@ -40,8 +40,21 @@ jobs:
           gradle :app:assembleDebug -PparallelInstall --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk output/Veilradio-Android-1.05-fixed.apk
           "$APKSIGNER" verify output/Veilradio-Android-1.05-fixed.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Veilradio-Android-1.05
+          path: player-android/output/*.apk
+      - name: Publish startup recovery
+        if: github.ref == 'refs/heads/veilradio-player-android'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release view veilradio-player-android-1.05-startup >/dev/null 2>&1; then
+            gh release create veilradio-player-android-1.05-startup output/*.apk --target "$GITHUB_SHA" --title "Veilradio Player Android 1.05 — Startup fix" --notes "Startup recovery preview: same layouts and artwork, guarded optional services, explicit Android components. Fixed APK installs separately and preserves old installations. Build passed; physical-device launch needs confirmation. Discord publishing is not connected yet." --prerelease --latest=false
+          fi
       - name: Android 14 launch smoke test
-        timeout-minutes: 10
+        timeout-minutes: 7
         run: |
           if [ ! -e /dev/kvm ]; then
             echo "::warning::No hardware virtualization available; startup cannot be exercised on this runner."
@@ -53,9 +66,13 @@ jobs:
           "$SDKMANAGER" --install 'platform-tools' 'emulator' 'system-images;android-34;google_apis;x86_64'
           echo no | "$AVDMANAGER" create avd --force --name veilradio-smoke --package 'system-images;android-34;google_apis;x86_64'
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          emulator -avd veilradio-smoke -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -camera-front none > /tmp/veil-emulator.log 2>&1 &
-          trap 'adb emu kill || true' EXIT
-          timeout 180 adb wait-for-device
+          emulator -accel-check
+          emulator -avd veilradio-smoke -no-window -no-audio -no-boot-anim -gpu swiftshader -feature -Vulkan -accel on -memory 2048 -cores 2 -no-snapshot -camera-back none -camera-front none > /tmp/veil-emulator.log 2>&1 &
+          EMUPID=$!
+          trap 'tail -80 /tmp/veil-emulator.log; adb emu kill || true' EXIT
+          for i in {1..60}; do
+            if ! kill -0 "$EMUPID" 2>/dev/null; then echo 'Emulator process exited'; exit 1; fi
+            if adb devices | grep -q 'emulator-.*device
           timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
           adb shell input keyevent 82
           adb install output/Veilradio-Android-1.05-fixed.apk
@@ -69,16 +86,20 @@ jobs:
           if grep -q 'FATAL EXCEPTION' /tmp/veil-launch.log; then exit 1; fi
           grep -q 'Player UI mounted: true' /tmp/veil-launch.log
           echo "Android 14 launch smoke test passed."
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Veilradio-Android-1.05
-          path: player-android/output/*.apk
-      - name: Publish startup recovery
-        if: github.ref == 'refs/heads/veilradio-player-android'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          if ! gh release view veilradio-player-android-1.05-startup >/dev/null 2>&1; then
-            gh release create veilradio-player-android-1.05-startup output/*.apk --target "$GITHUB_SHA" --title "Veilradio Player Android 1.05 — Startup fix" --notes "Startup recovery: same layouts and artwork, guarded optional services, explicit Android components. Fixed APK installs separately and preserves old installations. Discord publishing is not connected yet." --prerelease --latest=false
-          fi
+; then break; fi
+            sleep 3
+          done
+          timeout 10 adb wait-for-device
+          timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb install output/Veilradio-Android-1.05-fixed.apk
+          adb logcat -c
+          adb shell am start -W -n com.veilradio.player.android.fixed/com.veilradio.player.android.MainActivity
+          sleep 12
+          adb logcat -d -s AndroidRuntime:E Veilradio:V > /tmp/veil-launch.log
+          cat /tmp/veil-launch.log
+          adb shell pidof com.veilradio.player.android.fixed
+          adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep 'com.veilradio.player.android.fixed'
+          if grep -q 'FATAL EXCEPTION' /tmp/veil-launch.log; then exit 1; fi
+          grep -q 'Player UI mounted: true' /tmp/veil-launch.log
+          echo "Android 14 launch smoke test passed."
