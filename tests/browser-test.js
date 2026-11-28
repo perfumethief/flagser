@@ -34,10 +34,10 @@ const server=http.createServer((req,res)=>{
   }
   await page.setViewportSize({width:392,height:874});
   await page.evaluate(()=>{settings.theme='phosphor';persist();playingState.id='02'});
-  await page.waitForFunction(()=>document.getElementById('barcodeText').classList.contains('resolving'));
+  await page.locator('#barcodeText.resolving').waitFor({state:'attached'});
   const candidates=[];
   for(let i=0;i<7;i++){candidates.push(await page.locator('#barcodeText').innerText());await page.waitForTimeout(110)}
-  await page.waitForFunction(()=>document.getElementById('barcodeText').classList.contains('stamp'));
+  await page.locator('#barcodeText.stamp').waitFor({state:'attached'});
   const locked=await page.locator('#barcodeText').innerText();await page.waitForTimeout(450);assert.equal(await page.locator('#barcodeText').innerText(),locked);assert(new Set(candidates).size>=4);
   await page.evaluate(()=>{settings.theme='botanical';persist()});
   const snap=()=>page.evaluate(()=>({sheet:getComputedStyle(document.querySelector('.song')).transform,filter:getComputedStyle(document.querySelector('.song-main')).filter,controls:document.querySelector('.playdeck').getBoundingClientRect().y}));
