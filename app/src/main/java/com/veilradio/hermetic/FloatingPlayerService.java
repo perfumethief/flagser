@@ -37,7 +37,7 @@ public class FloatingPlayerService extends Service {
     private Typeface titleFace, artistFace, headingFace, indexFace;
     private int ink=0xff26372d, paper=0xfff4f2e0, line=0xff808b7a, accent=0xff527664;
     private String style="strip", theme="thermal";
-    private int titleInk, artistInk;
+    private int titleInk, artistInk, indexInk;
     private boolean dark=false;
     private int overlayHeight=114;
     private final Handler timer=new Handler(Looper.getMainLooper());
@@ -110,7 +110,7 @@ public class FloatingPlayerService extends Service {
             case "phosphor":dark=true;ink=0xffc9fff0;paper=0xff061b17;line=0xff39947c;accent=0xff82ffcd;break;
             default:break;
         }
-        titleInk=customInk(c.optString("titleColor"),ink);artistInk=customInk(c.optString("artistColor"),ink);
+        titleInk=customInk(c.optString("titleColor"),ink);artistInk=customInk(c.optString("artistColor"),ink);indexInk=customInk(c.optString("indexColor"),ink);
         titleFace=face(c.optString("titleFont"),"fonts/Veilwriter-Faded.ttf");
         artistFace=face(c.optString("artistFont"),"fonts/Veilwriter-Dry.ttf");
         headingFace=face(c.optString("headingFont"),"fonts/Veilwriter-Dry.ttf");
@@ -174,7 +174,7 @@ public class FloatingPlayerService extends Service {
         View wash=new View(this);wash.setBackgroundColor((paper&0x00ffffff)|(dark?0xe6000000:0xe8000000));frame.addView(wash,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout column=new LinearLayout(this);column.setOrientation(LinearLayout.VERTICAL);column.setPadding(dp(10),dp(3),dp(10),dp(5));frame.addView(column,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label=text("VEILRADIO. / "+familyLabel(),9,headingFace,ink);top.addView(label,new LinearLayout.LayoutParams(0,-1,1));enableDrag(label);
+        TextView label=text("VEILRADIO. / "+familyLabel(),9,headingFace,indexInk);top.addView(label,new LinearLayout.LayoutParams(0,-1,1));enableDrag(label);
         repeatSignal=text("○",12,indexFace,accent);repeatSignal.setGravity(Gravity.CENTER);repeatSignal.setContentDescription("Repeat off");repeatSignal.setOnClickListener(v->{if(player!=null)player.setRepeatMode(player.getRepeatMode()==Player.REPEAT_MODE_ONE?Player.REPEAT_MODE_ALL:Player.REPEAT_MODE_ONE);updatePlayer();});
         top.addView(repeatSignal,new LinearLayout.LayoutParams(dp(27),-1));
         TextView open=control("↗","Expand player",false,this::expand),close=control("×","Close floating player",false,this::stopSelf);
@@ -189,7 +189,7 @@ public class FloatingPlayerService extends Service {
         if(center){middle.addView(trackLabel(true),new LinearLayout.LayoutParams(-1,0,1));middle.addView(transport(true),new LinearLayout.LayoutParams(-1,dp(46)));}
         else{middle.addView(trackLabel(false),new LinearLayout.LayoutParams(0,-1,1));middle.addView(transport(false),new LinearLayout.LayoutParams(-2,-1));}
         column.addView(middle,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout bottom=new LinearLayout(this);bottom.setGravity(Gravity.CENTER_VERTICAL);elapsed=text("00:00",9,indexFace,ink);
+        LinearLayout bottom=new LinearLayout(this);bottom.setGravity(Gravity.CENTER_VERTICAL);elapsed=text("00:00",9,indexFace,indexInk);
         bottom.addView(elapsed,new LinearLayout.LayoutParams(dp(44),-1));
         trace=new TraceView();bottom.addView(trace,new LinearLayout.LayoutParams(0,-1,1));
         column.addView(bottom,new LinearLayout.LayoutParams(-1,dp(14)));

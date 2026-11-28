@@ -424,3 +424,19 @@ h1,h2,.preview-heading,.song-kicker,.eyebrow{color:var(--heading-color,var(--ink
  animation:tube-amber-signal 3s ease-in-out infinite;
 }
 @keyframes tube-amber-signal{50%{box-shadow:0 0 7px #fff6ae,0 0 13px #ffe38a,0 0 19px #f4bc4d}}
+
+/* 1.09 / optical bloom needs breathing room in the scroll viewport. */
+#settingsPane {margin-inline:-11px;padding-inline:11px;padding-bottom:19px;scroll-padding-block:14px}
+#settingsPane .setting label input[type=checkbox]{margin-inline-end:14px;flex-shrink:0}
+#settingsPane .visual-modes{padding:12px 12px 15px;gap:14px}
+#settingsPane .visual-modes .visual-mode{min-width:0}
+#settingsPane .visual-modes .visual-mode.active{box-shadow:0 0 8px var(--selection-halo),0 0 14px var(--selection-halo),inset 0 0 10px var(--selection-halo)}
+#settingsTabs{gap:4px}
+#settingsTabs button{min-width:0;flex:1 1 0;padding-inline:0;font-size:clamp(8px,2.7vw,11px)}
+.ink-preview{display:flex;flex-direction:column;gap:8px}
+.ink-index-sample,.ink-mapping-sample{font-size:10px}
+#shell[data-index-ink=custom] :is(.register,.song-kicker,#labelName,#accession,.eyebrow,.discord,#discord,.song-footer,.repeat-notch,#repeat,.times,.barcode,.subnav button,nav button,.visual-mode,.art-name,.art-indicator,.slot-index,.number,.note,.choice-trigger,.choice-check){color:var(--index-color)}
+#shell[data-text-ink=custom] :is(.wordmark,.setting label,.range-name,.choice-row>span,.tracktext strong,.tracktext small,.preview-title,.preview-artist,h1,h2){color:var(--text-color)}
+
+#shell[data-text-ink=custom] .song .title,#shell[data-text-ink=custom] #artist{color:var(--text-color)}
+#shell[data-index-ink=custom] .song .song-kicker,#shell[data-index-ink=custom] .song #repeat{color:var(--index-color)}

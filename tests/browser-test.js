@@ -78,6 +78,28 @@ const server=http.createServer((req,res)=>{
     }
    }
   }
+  await page.evaluate(()=>{settings.theme='phosphor';settings.titleFont='skin';settings.artistFont='skin';settings.mapEnabled=true;settings.last='look';persist();renderSettings()});
+  for(const width of [320,392,480]){
+   await page.setViewportSize({width,height:874});
+   const checkbox=page.locator('#settingsPane input[type=checkbox]').first();
+   await checkbox.scrollIntoViewIfNeeded();
+   const check=await checkbox.evaluate(e=>{const r=e.getBoundingClientRect(),p=document.querySelector('#settingsPane').getBoundingClientRect();return {gutter:p.right-r.right,margin:parseFloat(getComputedStyle(e).marginRight)}});
+   assert(check.gutter>=22&&check.margin>=14,JSON.stringify({width,check}));
+   const modes=page.locator('.visual-modes');await modes.scrollIntoViewIfNeeded();
+   const box=await modes.evaluate(e=>{const r=e.getBoundingClientRect(),buttons=[...e.children].map(x=>x.getBoundingClientRect()),p=document.querySelector('#settingsPane').getBoundingClientRect();return {left:buttons[0].left-p.left,right:p.right-buttons[1].right,top:buttons[0].top-r.top,bottom:r.bottom-buttons[0].bottom,gap:buttons[1].left-buttons[0].right}});
+   assert(box.left>=22&&box.right>=22&&box.top>=12&&box.bottom>=14&&box.gap>=14,JSON.stringify({width,box}));
+   const tabWidths=await page.locator('#settingsTabs button').evaluateAll(es=>es.map(e=>({scroll:e.scrollWidth,client:e.clientWidth})));
+   assert.equal(tabWidths.length,6);assert(tabWidths.every(e=>e.scroll<=e.client+1),JSON.stringify({width,tabWidths}));
+  }
+  await page.locator('[data-setting=ink]').click();assert(await page.getByText('colour / ink',{exact:true}).isVisible());
+  assert.equal(await page.locator('#settingsPane .choice-row').count(),3);
+  await page.locator('[data-setting=type]').click();assert(await page.getByText('animated typography',{exact:true}).count());assert.equal(await page.locator('#settingsPane .choice-row').count(),5);
+  await page.evaluate(()=>{settings.theme='closure';settings.indexColor='#9fcfe1';settings.mappingColor='#ffffff';settings.textColor='#d6c9e5';persist();show('player')});
+  assert.equal(await page.locator('#labelName').evaluate(e=>getComputedStyle(e).color),'rgb(159, 207, 225)');
+  assert.equal(await page.locator('#artist').evaluate(e=>getComputedStyle(e).color),'rgb(214, 201, 229)');
+  assert.equal(await page.locator('#artist').evaluate(e=>getComputedStyle(e).fontFamily.split(',')[0]),'Vellum');
+  assert.equal(await page.locator('#shell').getAttribute('data-title-type'),'projection');
+  console.log('PASS: full checkbox and selection bloom margins on 320–480px, six settings tabs, independent ink and living type.');
   console.log('PASS: live transmission wording in seven skins, amber repeat state, and unclipped slider halos at both endpoints.');
   assert.deepEqual(errors,[]);
   console.log('PASS: responsive barcode fit at 320–480px, digit decoding and final lock, natural suspended ink, fixed playback controls, primary folder UI.');

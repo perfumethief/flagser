@@ -55,11 +55,11 @@ run("let testSlider=node('input');testSlider.min=1;testSlider.max=4;testSlider.v
 assert(Math.abs(parseFloat(run("testSlider.style['--range-fill']"))-66.66667)<.0001);
 console.log('PASS: glowing slider fill, independent visual banks, all/subset rotation, pinned original, wraparound, custom deletion, persistence and floating artwork.');
 
-run("settings.theme='closure';settings.last='look';settings.titleFont='skin';setVisualMode('skin');floatPlayer()");
-assert.deepEqual(bank(),[12]);assert.equal(run("roleFont('title')"),'vellum');assert.equal(floatConfig.art,'12');assert.equal(floatConfig.theme,'closure');assert.equal(ids.shell.dataset.titleType,'vellum');
+run("settings.theme='closure';settings.last='look';settings.titleFont='skin';settings.artistFont='skin';setVisualMode('skin');floatPlayer()");
+assert.deepEqual(bank(),[12]);assert.equal(run("roleFont('title')"),'projection');assert.equal(run("roleFont('artist')"),'vellum');assert.equal(floatConfig.art,'12');assert.equal(floatConfig.theme,'closure');assert.equal(ids.shell.dataset.titleType,'projection');
 run("settings.titleFont='projection';persist()");assert.equal(ids.shell.dataset.titleType,'projection');assert.equal(run("typography.projection.family"),'PhosphorMatrix');
 run("selectFont('artist')");assert(!cards('dialogBody','font-option').some(card=>descendants(card).some(x=>x.textContent==='Flux / Projection')));
-console.log('PASS: Hermetic Closure curated wallpaper, Vellum print default and optional Flux Projection, persistent pinned selection, and native floating palette routing.');
+console.log('PASS: Hermetic Closure curated wallpaper, Flux Projection title and Vellum artist defaults, persistent pinned selection, and native floating palette routing.');
 
 run("settings.theme='botanical';settings.titleFont='skin';setVisualMode('skin')");assert.equal(run("roleFont('title')"),'faded');
 run("toggleArtwork(13);floatPlayer()");assert.deepEqual(bank(),[9,13]);assert.equal(run("artworkUrl(13)"),'art/9.webp');assert.equal(floatConfig.art,'9');
@@ -146,3 +146,21 @@ run("settings.last='look';renderSettings()");
 const rangeRows=cards('settingsPane','range-row');assert.equal(rangeRows.length,3);
 for(const row of rangeRows){const control=descendants(row).find(e=>e.className==='range-control');const input=control.children[1];input.value=input.min;input.oninput();assert.equal(control.style['--range-fill'],'0%');input.value=input.max;input.oninput();assert.equal(control.style['--range-fill'],'100%')}
 console.log('PASS: live transmission status, old preference migration, custom standby wording, native range inputs and visual fill across bounds.');
+
+// Curated static/animated title defaults and independent ink channels.
+run("settings.theme='phosphor';settings.titleFont='skin';settings.artistFont='skin';persist()");
+assert.equal(run("roleFont('title')"),'phosphor');
+run("selectFont('title')");assert(!cards('dialogBody','font-option').some(card=>descendants(card).some(x=>x.textContent==='Flux / Projection')));
+run("selectFont('title','animated')");assert.equal(cards('dialogBody','font-option').length,2);cards('dialogBody','font-option')[1].onclick();assert.equal(run("roleFont('title')"),'projection');
+run("settings.theme='closure';settings.titleFont='skin';persist();settings.last='ink';renderSettings()");
+assert.equal(run("roleFont('title')"),'projection');assert.equal(run("roleFont('artist')"),'vellum');
+run("settings.indexColor='#000000';settings.mappingColor='#ffffff';settings.textColor='#9fcfe1';persist();floatPlayer()");
+assert.equal(run("roleColor('title')"),'#9fcfe1');assert.equal(run("roleColor('artist')"),'#9fcfe1');assert.equal(run("roleColor('heading')"),'#9fcfe1');assert.equal(run("roleColor('index')"),'#000000');assert.equal(currentSpecimen.config.ink,'#ffffff');assert.equal(floatConfig.indexColor,'#000000');
+assert.equal(ids.shell.dataset.projectionInk,'#9fcfe1');
+run("saveThemeSlot(1);settings.indexColor='skin';settings.mappingColor='skin';settings.textColor='skin';loadThemeSlot(1)");
+assert.equal(run("roleColor('index')"),'#000000');assert.equal(run("roleColor('mapping')"),'#ffffff');assert.equal(run("roleColor('text')"),'#9fcfe1');
+descendants(ids.settingsPane).find(e=>e.textContent==='RESTORE SKIN COLOURS').onclick();
+assert.equal(run("roleColor('text')"),null);assert.equal(run("roleColor('mapping')"),null);assert.equal(run("roleColor('index')"),null);assert.equal(run("roleFont('title')"),'projection');
+assert.equal(run("migratedInk({titleColor:'#ffffff',mappingColor:'#000000'}).textColor"),'#ffffff');
+assert.equal(run("migratedInk({textColor:'skin',titleColor:'#ffffff'}).textColor"),'skin');
+console.log('PASS: distinct static and animated title pickers, curated Flux/Vellum defaults, independent ink palette, saved forms and skin-only reset.');

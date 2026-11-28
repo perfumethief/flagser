@@ -8,8 +8,17 @@
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
  const pad=9, TAU=Math.PI*2;
  let frame=0,last=0,key='',points=[],sprites=[],w=0,h=0,radius=1.3,field=null;
- const colors=['#ffe0f4','#f8f3ff','#cefff6','#ffeed9','#e5d7ff'];
- const cores=['#fff4fc','#ffffff','#efffff','#fff9ed','#f9f2ff'];
+ let colors=['#ffe0f4','#f8f3ff','#cefff6','#ffeed9','#e5d7ff'];
+ let cores=['#fff4fc','#ffffff','#efffff','#fff9ed','#f9f2ff'];
+ const defaultColors=colors.slice(),defaultCores=cores.slice();
+ let inkKey='skin';
+ function updateInk(ink){
+   if(inkKey===ink)return;
+   inkKey=ink;
+   colors=ink==='skin'?defaultColors:Array(5).fill(ink);
+   cores=ink==='skin'?defaultCores:Array(5).fill(ink);
+   sprites=[];
+ }
  function noise(i){const n=Math.sin(i*127.1+311.7)*43758.5453123;return n-Math.floor(n)}
  // Sample the actual opacity and creases of the film. No artwork or text is baked in.
  const membrane=new Image();
@@ -70,7 +79,8 @@
    if([...text].some(c=>!Object.prototype.hasOwnProperty.call(glyphs,c))){clear();return}
    if(document.fonts&&!document.fonts.check('16px PhosphorMatrix'))return;
    const size=parseFloat(font.fontSize),line=parseFloat(font.lineHeight)||size*1.14;
-   const signature=[shell.dataset.theme,text,rect.width,rect.height,size,line,reduced.matches].join('|');
+   const ink=shell.dataset.projectionInk||'skin';updateInk(ink);
+   const signature=[shell.dataset.theme,ink,text,rect.width,rect.height,size,line,reduced.matches].join('|');
    if(signature===key){if(!frame&&!reduced.matches)frame=requestAnimationFrame(draw);return}
    key=signature;stop();
    points=[];radius=Math.max(.8,size*.0375);

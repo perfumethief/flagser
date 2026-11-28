@@ -3,7 +3,8 @@ const $=s=>document.getElementById(s), shell=$('shell'), bridge=window.Native;
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}, save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 const native=(fn,...args)=>{try{return bridge?.[fn](...args)}catch(e){console.warn(fn,e)}};
 const parse=(str,fallback)=>{try{return JSON.parse(str)}catch{return fallback}};
-let settings=Object.assign({theme:'thermal',art:8,themeArt:{thermal:8,terminal:10},visualPools:{},mapEnabled:true,mapMotion:'subtle',mapCount:3,mapZoom:2.8,mapOpacity:78,last:'look',titleFont:'skin',artistFont:'skin',headingFont:'skin',mappingFont:'skin',titleColor:'skin',artistColor:'skin',headingColor:'skin',mappingColor:'skin',customThemes:[null,null,null],labelStyle:'transmission',linkProvider:'spotify',floatingStyle:'strip',discord:'1575781282145632357'},read('settings',{}));
+const storedSettings=read('settings',{});
+let settings=Object.assign({theme:'thermal',art:8,themeArt:{thermal:8,terminal:10},visualPools:{},mapEnabled:true,mapMotion:'subtle',mapCount:3,mapZoom:2.8,mapOpacity:78,last:'look',titleFont:'skin',artistFont:'skin',headingFont:'skin',mappingFont:'skin',textColor:'skin',indexColor:'skin',mappingColor:'skin',customThemes:[null,null,null],labelStyle:'transmission',linkProvider:'spotify',floatingStyle:'strip',discord:'1575781282145632357'},storedSettings);
 let customArts=[],previousArtList='',playlists=read('playlists',[]),tracks=[],state={},telegram={},folders=[],tab='player',sub='all',detail=null,query='',lastTrack='',previousLibrary='',previousFolders='',previousScan=false,seeking=false,toastTimer,previousPrimaryStatus="",barcodeTimer;
 const themeSpecs={
  thermal:{name:'Thermal archive',art:8,plate:'OPTICAL PLATE / 01',title:'faded',artist:'dry',heading:'faded',dark:false,ink:'#26372d',paper:'#f4f2e0'},
@@ -12,7 +13,7 @@ const themeSpecs={
  botanical:{name:'Botanical voucher',art:9,plate:'HERBARIUM / 04',title:'faded',artist:'dry',heading:'optical',dark:false,ink:'#353241',paper:'#f0e8ee'},
  instrument:{name:'ISO instrument',art:10,plate:'MIGRATIO / 05',title:'iso',artist:'index',heading:'iso',dark:true,ink:'#e5f0e9',paper:'#132d30'},
  phosphor:{name:'Phosphor trace',art:11,plate:'VITREUM / 06',title:'phosphor',artist:'index',heading:'iso',dark:true,ink:'#c9fff0',paper:'#061b17'},
- closure:{name:'Hermetic Closure',art:12,plate:'CLOSURE / 07',title:'vellum',artist:'field',heading:'field',dark:true,ink:'#fff1ed',paper:'#413035'}
+ closure:{name:'Hermetic Closure',art:12,plate:'CLOSURE / 07',title:'projection',artist:'vellum',heading:'field',dark:true,ink:'#fff1ed',paper:'#413035'}
 };
 const themes=Object.fromEntries(Object.entries(themeSpecs).map(([k,v])=>[k,v.name]));
 const typography={
@@ -46,7 +47,14 @@ const roleLabel={title:'Song title',artist:'Artist',heading:'Headings',mapping:'
 const activeTheme=()=>themeSpecs[settings.theme]||themeSpecs.thermal;
 const roleFont=role=>typography[settings[roleKey[role]]]?.family?settings[roleKey[role]]:(activeTheme()[role]||activeTheme().heading);
 const inkPalette={skin:'Skin default', '#ffffff':'Porcelain white','#000000':'Black','#26372d':'Mineral green','#ddf5e7':'Phosphor mint','#353241':'Iris ink','#e5f0e9':'Sea mist','#fff1ed':'Rose veil','#413035':'Membrane wine','#d6c9e5':'Lilac dew','#9fcfe1':'Icy blue','#e9dac6':'Vellum cream','#56666f':'Slate'};
-const roleColor=role=>Object.prototype.hasOwnProperty.call(inkPalette,settings[role+'Color'])&&settings[role+'Color']!=='skin'?settings[role+'Color']:null;
+const inkLabels={index:'Index / uppercase',mapping:'Specimen mapping',text:'Other typography'};
+const inkKey=role=>role==='index'?'indexColor':role==='mapping'?'mappingColor':'textColor';
+function migratedInk(old){
+ const valid=c=>Object.prototype.hasOwnProperty.call(inkPalette,c);
+ return {indexColor:valid(old.indexColor)?old.indexColor:'skin',mappingColor:valid(old.mappingColor)?old.mappingColor:'skin',textColor:valid(old.textColor)?old.textColor:([old.titleColor,old.artistColor,old.headingColor].find(c=>c!=='skin'&&valid(c))||'skin')};
+}
+Object.assign(settings,migratedInk(storedSettings));
+const roleColor=role=>{const ink=settings[inkKey(role)];return Object.prototype.hasOwnProperty.call(inkPalette,ink)&&ink!=='skin'?ink:null};
 const labelStyles={transmission:'transmission / standby',vitrine:'vitrine',matter:'living matter',embedded:'embedded signal',hermetic:'hermetic archive',fractured:'fractured signal'};
 function normaliseLabelStyle(){if(!Object.prototype.hasOwnProperty.call(labelStyles,settings.labelStyle))settings.labelStyle='transmission'}
 function updateTransmissionLabel(){
@@ -59,6 +67,11 @@ function applyTypography(){
  for(const role of Object.keys(roleKey)){
   const f=typography[roleFont(role)];shell.style.setProperty('--'+role+'-font',f.family+', Index, sans-serif');shell.style.setProperty('--'+role+'-color',roleColor(role)||'var(--ink)');
  }
+ for(const role of ['index','text']){
+  shell.dataset[role+'Ink']=roleColor(role)?'custom':'skin';
+  shell.style.setProperty('--'+role+'-color',roleColor(role)||'var(--ink)');
+ }
+ shell.dataset.projectionInk=roleColor('text')||'skin';
 }
 const artworkNames={1:'Iridescent veil',2:'Botanical plate',3:'Rose specimen',4:'Silken membrane',5:'Petal study',6:'Green dew',7:'Petal blur',8:'HYAL',9:'ENVELOPPE',10:'MIGRATIO',11:'VITREUM',12:'HERMETIC CLOSURE',13:'ENVELOPPE / LIVING',14:'CLOSURE / BREATHING',15:'LEPIDOPTERA / PRISM',16:'TULIPA / CONDENSATION',17:'LEXICON / WOVEN MATTER',18:'VITRINE / ANOMALIA'};
 const motionArt={13:{poster:9,mode:'iris'},14:{poster:12,mode:'film'},15:{poster:15,video:'motion/15.mp4',dark:true},16:{poster:16,video:'motion/16.mp4',dark:true},17:{poster:17,video:'motion/17.mp4',dark:true}};
@@ -210,16 +223,17 @@ function selectFloating(){
   }body.append(list);foot.append(btn('CLOSE',close))
  })
 }
-function selectFont(role){
+function selectFont(role,kind='static'){
  const key=roleKey[role], sample=role==='heading'||role==='mapping'?'[ VEILRADIO. / 01 ]':'veilradio.';
- modal('HERMETIC / TYPE SPECIMENS',roleLabel[role].toLowerCase()+' typeface.',(body,foot)=>{
+ modal(kind==='animated'?'HERMETIC / LIVING TYPE':'HERMETIC / TYPE SPECIMENS',kind==='animated'?'animated song title.':roleLabel[role].toLowerCase()+' typeface.',(body,foot)=>{
   const list=node('div','choice-list font-list');for(const [id,f] of Object.entries(typography)){
+   if(id!=='skin'&&(kind==='animated'?!f.titleOnly:f.titleOnly))continue;
    if(f.titleOnly&&role!=='title')continue;
    const selected=(settings[key]||'skin')===id;
    const card=btn('',()=>{settings[key]=id;persist();close();renderSettingsKeepPosition()},'choice-card font-option'+(selected?' selected':''));
    card.setAttribute('aria-pressed',String(selected));const copy=node('div','font-copy');const specimen=node('span','type-sample'+(id==='projection'?' projection-sample':''),sample);specimen.style.fontFamily=(f.family||typography[activeTheme()[role]||activeTheme().heading].family)+', Index, sans-serif';
    copy.append(node('span','font-name',f.name),specimen,node('small','',f.desc));card.append(copy,node('span','choice-check',selected?'●':'○'));list.append(card)
-  }body.append(list);foot.append(btn('CLOSE',close))
+  }body.append(list);if(kind==='animated')foot.append(btn('STATIC FONTS',()=>{close();selectFont('title')}));foot.append(btn('CLOSE',close))
  })
 }
 function fontSettings(pane){
@@ -227,9 +241,19 @@ function fontSettings(pane){
  for(const role of Object.keys(roleKey)){
   const saved=typography[settings[roleKey[role]]]||typography.skin;
   choiceRow(card,roleLabel[role]+' font',saved.name,()=>selectFont(role));
-  choiceRow(card,roleLabel[role]+' colour',inkPalette[settings[role+'Color']]||'Skin default',()=>selectInk(role));
  }
- const specimen=node('div','type-preview');specimen.append(node('span','preview-heading','[ VEILRADIO. / 01 ]'),node('div','preview-title','veilradio.'),node('div','preview-artist','veilradio.'));card.append(specimen,btn('RESTORE SKIN TYPOGRAPHY',()=>{for(const role of Object.keys(roleKey)){settings[roleKey[role]]='skin';settings[role+'Color']='skin'}persist();renderSettingsKeepPosition()}));pane.append(card)
+ const specimen=node('div','type-preview');specimen.append(node('span','preview-heading','[ VEILRADIO. / 01 ]'),node('div','preview-title','veilradio.'),node('div','preview-artist','veilradio.'));card.append(specimen);pane.append(card);
+ const animated=node('div','setting');animated.append(node('h2','','animated typography'),node('p','note','Living type / optical motion. Applied to song titles only.'));
+ choiceRow(animated,'Song title effect',roleFont('title')==='projection'?'Flux / Projection':'Static / off',()=>selectFont('title','animated'));
+ animated.append(btn('RESTORE SKIN TYPOGRAPHY',()=>{for(const role of Object.keys(roleKey))settings[roleKey[role]]='skin';persist();renderSettingsKeepPosition()}));pane.append(animated)
+}
+function colourSettings(pane){
+ const card=node('div','setting');card.append(node('h2','','colour / ink'),node('p','note','Three independent ink channels. Skin default restores the curated palette.'));
+ for(const [role,label] of Object.entries(inkLabels))choiceRow(card,label,inkPalette[settings[inkKey(role)]]||'Skin default',()=>selectInk(role));
+ const specimen=node('div','type-preview ink-preview');
+ const index=node('span','ink-index-sample','[ VEILRADIO. / 01 ]');index.style.color=roleColor('index')||'var(--ink)';
+ const mapping=node('span','ink-mapping-sample','[ F_01 / 2.6x ]');mapping.style.fontFamily='var(--mapping-font)';mapping.style.color=roleColor('mapping')||'var(--ink)';
+ specimen.append(index,mapping,node('div','preview-title','veilradio.'),node('div','preview-artist','veilradio.'));card.append(specimen,btn('RESTORE SKIN COLOURS',()=>{for(const role of Object.keys(inkLabels))settings[inkKey(role)]='skin';persist();renderSettingsKeepPosition()}));pane.append(card)
 }
 function artworkChoice(id,ix){
  const custom=typeof id==='string',locked=id===activeTheme().art,selected=rotationList().includes(id);
@@ -301,11 +325,11 @@ function generateAccession(){
  };scan();
 }
 function selectInk(role){
- modal('HERMETIC / INK SPECIMENS',roleLabel[role].toLowerCase()+' colour.',(body,foot)=>{
+ modal('HERMETIC / INK SPECIMENS',inkLabels[role].toLowerCase()+' colour.',(body,foot)=>{
   const grid=node('div','ink-grid');
   for(const [ink,name] of Object.entries(inkPalette)){
-   const b=btn('',()=>{settings[role+'Color']=ink;persist();close();renderSettingsKeepPosition()},'ink-choice'+((settings[role+'Color']||'skin')===ink?' selected':''));
-   b.setAttribute('aria-pressed',String((settings[role+'Color']||'skin')===ink));const chip=node('span','ink-chip','veilradio.');
+   const b=btn('',()=>{settings[inkKey(role)]=ink;persist();close();renderSettingsKeepPosition()},'ink-choice'+((settings[inkKey(role)]||'skin')===ink?' selected':''));
+   b.setAttribute('aria-pressed',String((settings[inkKey(role)]||'skin')===ink));const chip=node('span','ink-chip','veilradio.');
    chip.style.setProperty('--chip-ink',ink==='skin'?activeTheme().ink:ink);b.append(chip,node('small','',name));grid.append(b);
   }body.append(grid);foot.append(btn('CLOSE',close))
  })
@@ -313,10 +337,10 @@ function selectInk(role){
 function selectLabel(){
  modal('HERMETIC / TRANSMISSION','standby wording.',(body,foot)=>{body.append(node('p','note','While a track plays, the label reads connected to ether.'));for(const [id,txt] of Object.entries(labelStyles)){body.append(btn(txt,()=>{settings.labelStyle=id;persist();close();renderSettingsKeepPosition()},'label-option'+(settings.labelStyle===id?' selected':'')))}foot.append(btn('CLOSE',close))})
 }
-const presetKeys=['theme','titleFont','artistFont','headingFont','mappingFont','titleColor','artistColor','headingColor','mappingColor','mapEnabled','mapMotion','mapCount','mapZoom','mapOpacity','floatingStyle','labelStyle'];
+const presetKeys=['theme','titleFont','artistFont','headingFont','mappingFont','textColor','indexColor','mappingColor','mapEnabled','mapMotion','mapCount','mapZoom','mapOpacity','floatingStyle','labelStyle'];
 function themeSlots(){if(!Array.isArray(settings.customThemes))settings.customThemes=[null,null,null];settings.customThemes=settings.customThemes.slice(0,3);while(settings.customThemes.length<3)settings.customThemes.push(null);return settings.customThemes}
 function saveThemeSlot(i){const data={};for(const k of presetKeys)data[k]=settings[k];data.pool=JSON.parse(JSON.stringify(visualPool()));themeSlots()[i]=data;persist();renderSettingsKeepPosition();toast('FORM '+(i+1)+' stored')}
-function loadThemeSlot(i){const slot=themeSlots()[i];if(!slot||!themeSpecs[slot.theme])return;for(const k of presetKeys)if(slot[k]!==undefined)settings[k]=slot[k];if(slot.pool)settings.visualPools[slot.theme]=JSON.parse(JSON.stringify(slot.pool));persist();renderSettingsKeepPosition();toast('FORM '+(i+1)+' loaded')}
+function loadThemeSlot(i){const slot=themeSlots()[i];if(!slot||!themeSpecs[slot.theme])return;for(const k of presetKeys)if(slot[k]!==undefined)settings[k]=slot[k];Object.assign(settings,migratedInk(slot));if(slot.pool)settings.visualPools[slot.theme]=JSON.parse(JSON.stringify(slot.pool));persist();renderSettingsKeepPosition();toast('FORM '+(i+1)+' loaded')}
 function customThemePicker(pane){
  const card=node('div','setting');card.append(node('h2','','personal forms'),node('p','note','Three private slots preserve your current skin, type, ink, specimen settings and visual rotation.'));
  const grid=node('div','theme-slots');themeSlots().forEach((slot,i)=>{let box=node('div','theme-slot');box.append(node('span','slot-index','FORM / 0'+(i+1)),node('strong','',slot?themeSpecs[slot.theme]?.name||'Saved form':'EMPTY'));
@@ -334,19 +358,21 @@ function renderSettings(){
   visualLibrary(pane);
  }else if(settings.last==='type'){
   fontSettings(pane);
+ }else if(settings.last==='ink'){
+  colourSettings(pane);
  }else if(settings.last==='audio'){
   let card=node('div','setting');card.append(node('h2','','audio output'));let label=node('label'), val=node('span','range-value',Math.round((state.volume??1)*100)+'%'), slider=node('input');val.id='volumeLabel';slider.id='volume';slider.type='range';slider.min=0;slider.max=100;slider.value=Math.round((state.volume??1)*100);updateRangeGlow(slider);slider.oninput=()=>{val.textContent=slider.value+'%';updateRangeGlow(slider);native('volume',+slider.value/100)};glowingRange(label,'Volume',val,slider);card.append(label,btn('BLUETOOTH / SYSTEM ROUTING',()=>native('audioSettings')));pane.append(card);
  }else{
   let links=node('div','setting');links.append(node('h2','','track links'));choiceRow(links,'Copy link service',settings.linkProvider==='youtube'?'YouTube':'Spotify',()=>modal('HERMETIC / TRACK LINKS','link service.',(body,foot)=>{for(const [id,name] of [['spotify','Spotify'],['youtube','YouTube']])body.append(btn(name,()=>{settings.linkProvider=id;persist();close();renderSettingsKeepPosition()}));foot.append(btn('CLOSE',close))}));links.append(node('p','note','Tap the song title or artist to copy its search link without changing the player appearance.'));pane.append(links);
   let card=node('div','setting');card.append(node('h2','','discord presence'),node('p','note','Android Rich Presence is not connected yet. SDK integration is required.'));let input=field(settings.discord,'Discord application ID');input.onchange=()=>{settings.discord=input.value.trim();persist()};card.append(input);pane.append(card);
   let tg=node('div','setting');tg.append(node('h2','','telegram'),node('p','note','Optional notification access detects Telegram media sessions, not chat messages. Nothing is sent to Discord.'));let status=node('p','note','Not connected');status.id='telegramStatus';tg.append(status,btn('OPEN NOTIFICATION ACCESS',()=>native('telegramPermission')));pane.append(tg)
- }pane.append(node('p','note','VEILRADIO. / HERMETIC • 01.06'));
+ }pane.append(node('p','note','VEILRADIO. / HERMETIC • 01.09'));
 }
 document.querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{sub=b.dataset.sub;detail=null;query='';renderLibrary();$('libraryPane').scrollTop=0});document.querySelectorAll('[data-setting]').forEach(b=>b.onclick=()=>{settings.last=b.dataset.setting;persist();renderSettings();$('settingsPane').scrollTop=0});
 $('play').onclick=$('cplay').onclick=togglePlay;$('next').onclick=$('cnext').onclick=()=>native('next');$('previous').onclick=$('cprev').onclick=()=>native('previous');$('title').onclick=$('compactTitle').onclick=spotify;$('artist').onclick=()=>musicLink(true);
 $('repeat').onclick=()=>native('repeat',!state.repeat);$('shuffle').onclick=()=>native('shuffle',!state.shuffle);
 $('seek').onpointerdown=()=>seeking=true;$('seek').oninput=()=>{$('elapsed').textContent=secs(+$('seek').value);$('seek').style.setProperty('--pct',100*(+$('seek').value)/Math.max(1,+$('seek').max)+'%');seeking=true};$('seek').onchange=()=>{native('seek',+$('seek').value);seeking=false};$('seek').onpointercancel=()=>seeking=false;
-function floatPlayer(){if(bridge){native('floatPlayer',JSON.stringify({art:String(motionArt[currentArtwork()]?.poster||currentArtwork()),theme:settings.theme,style:settings.floatingStyle,titleFont:typography[roleFont('title')].file,artistFont:typography[roleFont('artist')].file,headingFont:typography[roleFont('heading')].file,titleColor:roleColor('title')||'',artistColor:roleColor('artist')||'',headingColor:roleColor('heading')||''}));return}shell.classList.add('compact-mode');$('compact').hidden=false}
+function floatPlayer(){if(bridge){native('floatPlayer',JSON.stringify({art:String(motionArt[currentArtwork()]?.poster||currentArtwork()),theme:settings.theme,style:settings.floatingStyle,titleFont:typography[roleFont('title')].file,artistFont:typography[roleFont('artist')].file,headingFont:typography[roleFont('heading')].file,titleColor:roleColor('title')||'',artistColor:roleColor('artist')||'',headingColor:roleColor('heading')||'',indexColor:roleColor('index')||''}));return}shell.classList.add('compact-mode');$('compact').hidden=false}
 $('logo').onclick=()=>show('player');$('more').onclick=floatPlayer;$('expand').onclick=()=>{shell.classList.remove('compact-mode');$('compact').hidden=true;window.Specimen.layout()};
 $('discord').onclick=()=>{settings.last='sharing';persist();show('settings')};
 document.addEventListener('contextmenu',e=>{if(!e.target.closest('input:not([type=range]),textarea'))e.preventDefault()});
