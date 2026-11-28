@@ -101,7 +101,11 @@ const server=http.createServer((req,res)=>{
   }
   await page.locator('[data-setting=ink]').click();assert(await page.getByText('colour / ink',{exact:true}).isVisible());
   assert.equal(await page.locator('#settingsPane .choice-row').count(),3);
-  await page.locator('[data-setting=type]').click();assert(await page.getByText('animated typography',{exact:true}).count());assert.equal(await page.locator('#settingsPane .choice-row').count(),5);
+  await page.locator('[data-setting=type]').click();assert(await page.getByText('animated typography',{exact:true}).count());assert.equal(await page.locator('#settingsPane .choice-row').count(),6);
+  await page.locator('.choice-row').filter({hasText:'Flux colour'}).locator('button').click();
+  assert.deepEqual(await page.locator('.flux-grid .ink-choice small').allTextContents(),['Skin default','Gold glow','Black','White','Lime green glow','Red glow']);
+  await page.locator('.flux-grid button').filter({hasText:'Gold glow'}).click();
+  assert.equal(await page.evaluate(()=>settings.fluxColor),'gold');
   await page.evaluate(()=>{settings.theme='closure';settings.indexColor='#9fcfe1';settings.mappingColor='#ffffff';settings.textColor='#d6c9e5';persist();show('player')});
   assert.equal(await page.locator('#labelName').evaluate(e=>getComputedStyle(e).color),'rgb(159, 207, 225)');
   assert.equal(await page.locator('#artist').evaluate(e=>getComputedStyle(e).color),'rgb(214, 201, 229)');
