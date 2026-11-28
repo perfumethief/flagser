@@ -115,6 +115,33 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>roleColor('text')),'#ffffff');
   assert.equal(await page.evaluate(()=>settings.themeInk.closure.textColor),'skin');
   console.log('PASS: palette restored after real skin switching and page reload; skin reset does not affect other layouts.');
+  // Real video rollover: capture the decoder, approach the seam and observe
+  // the shared wallpaper canvas on every display tick. No poster/blank gap.
+  const supportsVideo=await page.evaluate(()=>!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"'));
+  if(supportsVideo){
+   await page.evaluate(()=>{
+    const create=document.createElement.bind(document);
+    document.createElement=(tag,...args)=>{const e=create(tag,...args);if(tag==='video')window.testLiveVideo=e;return e};
+    settings.theme='phosphor';settings.mapEnabled=true;settings.mapMotion='off';
+    const pool=visualPool();pool.mode='selected';pool.selected=[11,15];pool.current=15;persist();show('player');
+   });
+   await page.waitForFunction(()=>window.testLiveVideo?.readyState>=2&&!document.querySelector('#artMotion').hidden,{},{timeout:15000});
+   await page.evaluate(()=>{testLiveVideo.currentTime=testLiveVideo.duration-.55});
+   await page.waitForFunction(()=>!testLiveVideo.seeking&&testLiveVideo.currentTime>testLiveVideo.duration-.8,{},{timeout:8000});
+   const loop=await page.evaluate(()=>new Promise(resolve=>{
+    let last=testLiveVideo.currentTime,wrapped=false,hidden=0,count=0,start=performance.now(),wrapAt=0;
+    const check=now=>{
+     const t=testLiveVideo.currentTime;
+     if(t<last-.25&&!wrapped){wrapped=true;wrapAt=now}
+     if(document.querySelector('#artMotion').hidden)hidden++;
+     count++;last=t;
+     if((wrapped&&now-wrapAt>400)||now-start>4000)resolve({wrapped,hidden,count});
+     else requestAnimationFrame(check);
+    };requestAnimationFrame(check);
+   }));
+   assert(loop.wrapped&&loop.hidden===0&&loop.count>3,JSON.stringify(loop));
+   console.log('PASS: real decoded MP4 rollover retains the live canvas across the seam.');
+  }else console.log('SKIP: browser has no H.264 decoder; synthetic decoder-gap test was run.');
   console.log('PASS: full checkbox and selection bloom margins on 320–480px, six settings tabs, independent ink and living type.');
   console.log('PASS: live transmission wording in seven skins, amber repeat state, and unclipped slider halos at both endpoints.');
   assert.deepEqual(errors,[]);

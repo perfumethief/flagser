@@ -10,7 +10,7 @@ const reduced={matches:false,addEventListener(){}};
 let fakeVideo;
 function createVideo(){
  const v=createCanvas(360,800);
- v.videoWidth=360;v.videoHeight=800;v.readyState=2;v.paused=true;
+ v.videoWidth=360;v.videoHeight=800;v.readyState=2;v.paused=true;v.currentTime=0;v.seeking=false;
  v.setAttribute=()=>{};v.removeAttribute=()=>{};v.load=()=>{};
  v.play=()=>{v.paused=false;return Promise.resolve()};v.pause=()=>{v.paused=true};
  v.getContext('2d').fillStyle='#124baf';v.getContext('2d').fillRect(0,0,360,800);
@@ -74,6 +74,25 @@ async function main(){
  render(14100);
  assert(!v1.equals(motionCanvas.toBuffer('image/png')),'decoded video frame not drawn');
  assert.deepEqual(vc1,drawCalls.filter(c=>c[0]===motionCanvas).map(c=>c.slice(1)));
+ // Model an Android WebView dropping its decoded frame during the native loop.
+ fakeVideo.currentTime=7.95;render(14180);
+ const lastFramePixels=motionCanvas.toBuffer('image/png');
+ fakeVideo.readyState=1;fakeVideo.seeking=true;fakeVideo.currentTime=0;
+ render(14250);
+ assert(!motionCanvas.hidden&&frames.size,'loop gap must retain the live wallpaper and frame scheduler');
+ assert(lastFramePixels.equals(motionCanvas.toBuffer('image/png')),'poster flashed during loop seek');
+ assert.equal(drawCalls.filter(c=>c[0]===motionCanvas).length,3,'specimen must still read the retained live frame');
+ fakeVideo.getContext('2d').fillStyle='#47c990';fakeVideo.getContext('2d').fillRect(0,0,360,800);
+ fakeVideo.readyState=2;fakeVideo.seeking=false;fakeVideo.currentTime=.01;
+ render(14300);
+ assert(lastFramePixels.equals(motionCanvas.toBuffer('image/png')),'first restarted frame should begin from the previous visible frame');
+ fakeVideo.currentTime=.15;render(14450);
+ const mixed=motionCanvas.toBuffer('image/png');assert(!mixed.equals(lastFramePixels),'seam blend did not progress');
+ fakeVideo.currentTime=.35;render(14700);
+ const restart=motionCanvas.toBuffer('image/png');assert(!restart.equals(mixed),'seam blend did not settle');
+ assert(!motionCanvas.hidden&&frames.size);
+ assert.deepEqual(vc1,drawCalls.filter(c=>c[0]===motionCanvas).map(c=>c.slice(1)),'loop transition changed the locked specimen mapping');
+ console.log('PASS: native loop-seek interruption retains wallpaper and crop frames, then gently blends into restarted decoder without flashing a still.');
  shell.dataset.tab='settings';mapping.layout();
  assert(fakeVideo.paused&&motionCanvas.hidden&&!frames.size,'decoder continued outside player');
  shell.dataset.tab='player';mapping.layout();assert(!fakeVideo.paused);

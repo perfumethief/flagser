@@ -6,6 +6,9 @@
  const shell=document.getElementById('shell'), panel=document.querySelector('.player-deck');
  const motionLayer=document.getElementById('artMotion'), motionCtx=motionLayer?.getContext?.('2d',{alpha:false});
  let video=null, videoAsset='', videoFailed=false;
+ // Keep the last valid decoded frame through the WebView decoder's loop seek.
+ let videoFramePainted=false,lastVideoTime=null,seamCanvas=null,seamStart=null;
+ const seamSeconds=.24;
  let img=null, asset='', token=0, items=[], started=0, lastFrame=0, frame=0, config={}, seed=0;
  let width=0,height=0,dpr=1,cover={x:0,y:0,scale:1};
  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
@@ -14,18 +17,18 @@
  const visible=()=>config.enabled && playerVisible();
  const wantsVideo=()=>!!(video && !videoFailed && playerVisible() && !reduce.matches);
  const living=()=>!!(motionCtx && playerVisible() && !reduce.matches &&
-    (config.wallpaperMotion || (wantsVideo() && video.readyState>=2)));
+    (config.wallpaperMotion || wantsVideo()));
  // A muted local video decoder is used only while its artwork is visible.
  // The canvas remains the single source of truth for all magnified samples.
  function setVideo(url){
    if(url===videoAsset)return;
    if(video){video.onloadeddata=null;video.onerror=null;video.pause();video.removeAttribute('src');video.load()}
-   video=null;videoAsset=url;videoFailed=false;
+   video=null;videoAsset=url;videoFailed=false;hideMotion();
    if(!url)return;
    const v=document.createElement('video');video=v;
    v.muted=true;v.defaultMuted=true;v.loop=true;v.playsInline=true;v.preload='metadata';
    v.setAttribute('playsinline','');
-   v.onloadeddata=()=>{if(video===v&&wantsVideo())layout()};
+   v.onloadeddata=()=>{if(video===v&&wantsVideo()&&!frame&&!videoFramePainted)layout()};
    v.onerror=()=>{if(video===v){videoFailed=true;hideMotion();layout()}};
    v.src=url;
  }
@@ -34,18 +37,36 @@
    if(!wantsVideo()){if(!video.paused)video.pause();return}
    if(video.paused){try{video.play()?.catch(()=>{if(wantsVideo()){hideMotion()}})}catch(e){}}
  }
- function hideMotion(){if(motionLayer)motionLayer.hidden=true}
+ function resetVideoFrame(){videoFramePainted=false;lastVideoTime=null;seamStart=null;seamCanvas=null}
+ function hideMotion(){if(motionLayer)motionLayer.hidden=true;resetVideoFrame()}
  function sourceFrame(){return motionLayer&&!motionLayer.hidden&&motionCtx?{image:motionLayer,w:motionLayer.width,h:motionLayer.height}:{image:img,w:img.naturalWidth,h:img.naturalHeight}}
  function imageCover(s){const scale=Math.max(width/s.w,height/s.h);return {x:(width-s.w*scale)/2,y:(height-s.h*scale)/2,scale}}
  // The visible wallpaper and the crops share this exact rendered frame.
  function renderMotion(t){
    if(!living()){hideMotion();return}
-   if(config.wallpaperVideo&&video?.readyState>=2){
+   if(config.wallpaperVideo){
+     // The video may momentarily report HAVE_METADATA or seeking at rollover.
+     // Keep the exact displayed frame/crops instead of flashing the poster.
+     if(!video||video.readyState<2||video.seeking)return;
      const w=video.videoWidth,h=video.videoHeight;
-     if(!w||!h){hideMotion();return}
-     const scale=Math.max(width/w,height/h);
-     try{motionCtx.drawImage(video,(width-w*scale)/2,(height-h*scale)/2,w*scale,h*scale);motionLayer.hidden=false}
-     catch(e){hideMotion()}
+     if(!w||!h)return;
+     const scale=Math.max(width/w,height/h),time=Number.isFinite(video.currentTime)?video.currentTime:0;
+     if(videoFramePainted&&lastVideoTime!==null&&time<lastVideoTime-.25){
+       // Softly resolve genuine end-to-start differences. The crop source stays
+       // the composited wallpaper canvas, never an independently timed decoder.
+       seamCanvas=document.createElement('canvas');seamCanvas.width=motionLayer.width;seamCanvas.height=motionLayer.height;
+       seamCanvas.getContext('2d').drawImage(motionLayer,0,0);seamStart=t;
+     }
+     try{
+       motionCtx.globalAlpha=1;
+       motionCtx.drawImage(video,(width-w*scale)/2,(height-h*scale)/2,w*scale,h*scale);
+       if(seamCanvas&&seamStart!==null){
+         const progress=Math.min(1,Math.max(0,(t-seamStart)/seamSeconds));
+         if(progress<1){motionCtx.globalAlpha=1-ease(progress);motionCtx.drawImage(seamCanvas,0,0,width,height);motionCtx.globalAlpha=1}
+         else{seamCanvas=null;seamStart=null}
+       }
+       motionLayer.hidden=false;videoFramePainted=true;lastVideoTime=time;
+     }catch(e){motionCtx.globalAlpha=1;/* retain the previous canvas on a decoder gap */}
      return
    }
    const film=config.wallpaperMotion==='film',zoom=1.035+(film?.012:.007)*(1+Math.sin(t*.42)),s=Math.max(width/img.naturalWidth,height/img.naturalHeight)*zoom;
@@ -66,12 +87,18 @@
  function resize(){
    width=shell.clientWidth;height=shell.clientHeight;dpr=Math.min(devicePixelRatio||1,2);
    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
-   if(motionCtx){const md=Math.min(dpr,1.5);motionLayer.width=Math.round(width*md);motionLayer.height=Math.round(height*md);motionCtx.setTransform(md,0,0,md,0,0)}
+   if(motionCtx){
+     const md=Math.min(dpr,1.5),mw=Math.round(width*md),mh=Math.round(height*md);
+     if(motionLayer.width!==mw||motionLayer.height!==mh){motionLayer.width=mw;motionLayer.height=mh;hideMotion()}
+     motionCtx.setTransform(md,0,0,md,0,0);
+   }
  }
  function layout(){
    cancelAnimationFrame(frame);frame=0;resize();clear();items=[];
-   hideMotion();syncVideo();if(!playerVisible())return;
+   syncVideo();if(!playerVisible()){hideMotion();return}
+   if(!living())hideMotion();
    started=performance.now();lastFrame=0;
+   if(seamStart!==null){seamStart=0}
    if(living())renderMotion(0);
    if(!visible()){if(living())frame=requestAnimationFrame(draw);return}
    const base=shell.getBoundingClientRect(), deck=panel.getBoundingClientRect();
@@ -110,7 +137,7 @@
  function draw(now){
    frame=0;if(!playerVisible()){clear();hideMotion();syncVideo();return}
    const live=living(),animate=visible()&&config.motion!=='off'&&!reduce.matches,dynamic=config.motion==='dynamic';
-   const fps=live?24:dynamic?30:20;
+   const fps=live?(config.wallpaperVideo?30:24):dynamic?30:20;
    if((animate||live)&&lastFrame&&now-lastFrame<1000/fps){frame=requestAnimationFrame(draw);return}
    lastFrame=now;clear();
    const t=(now-started)/1000;
