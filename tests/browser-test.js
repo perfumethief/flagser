@@ -123,6 +123,15 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>roleColor('text')),'#ffffff');
   assert.equal(await page.evaluate(()=>settings.themeInk.closure.textColor),'skin');
   console.log('PASS: palette restored after real skin switching and page reload; skin reset does not affect other layouts.');
+  await page.evaluate(()=>{settings.theme='tube';settings.titleFont='skin';settings.artistFont='skin';settings.headingFont='skin';settings.mappingFont='skin';persist();settings.last='type';show('settings')});
+  assert.deepEqual(await page.evaluate(()=>['title','artist','heading','mapping'].map(roleFont)),['field','field','index','index']);
+  await page.locator('.choice-row').filter({hasText:'Specimen mapping font'}).locator('button').click();
+  assert.deepEqual(await page.locator('.font-option .font-name').allTextContents(),['Skin default','Veil Index','ISO Optical / HYAL','FIELD.INDEX']);
+  await page.getByRole('button',{name:'CLOSE',exact:true}).click();
+  await page.locator('[data-setting=look]').click();
+  assert.equal(await page.locator('.theme-card').count(),0);assert.equal(await page.locator('.visual-library').count(),1);
+  await page.locator('[data-setting=layout]').click();assert.equal(await page.locator('.theme-card').count(),7);
+  console.log('PASS: Tube Label curated default typography, mapping picker limited to precise fonts, Layout owns all seven skin choices.');
   // Real video rollover: capture the decoder, approach the seam and observe
   // the shared wallpaper canvas on every display tick. No poster/blank gap.
   const supportsVideo=await page.evaluate(()=>!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"'));

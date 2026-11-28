@@ -104,7 +104,7 @@ assert.equal(currentSpecimen.config.wallpaperVideo,'');
 assert.equal(ids.shell.dataset.artTone,'skin');
 console.log('PASS: both built-in MP4 specimens, curated rotation, adaptive annotation contrast, and floating-player still fallback.');
 
-run("settings.last='type';renderSettings();selectFont('mapping')");cards('dialogBody','font-option')[3].onclick();assert.equal(run("settings.mappingFont"),'index');assert.notEqual(run("settings.mappingFont"),run("settings.headingFont"));
+run("settings.last='type';renderSettings();selectFont('mapping')");cards('dialogBody','font-option').find(c=>descendants(c).some(e=>e.textContent==='Veil Index')).onclick();assert.equal(run("settings.mappingFont"),'index');assert.notEqual(run("settings.mappingFont"),run("settings.headingFont"));
 run("selectInk('mapping')");assert.equal(cards('dialogBody','ink-choice').length,Object.keys(run('inkPalette')).length);run("settings.mappingColor='#ffffff';persist()");assert.equal(currentSpecimen.config.ink,'#ffffff');
 run("settings.last='layout';settings.theme='closure';renderSettings();saveThemeSlot(0);settings.theme='thermal';loadThemeSlot(0)");assert.equal(run("settings.theme"),'closure');assert.equal(run("themeSlots().length"),3);
 run("generateAccession()");assert(/^\d{12}$/.test(ids.barcodeText.textContent));
@@ -189,3 +189,17 @@ assert.equal(run("themeInkFrom({theme:'closure',indexColor:'#ffffff',textColor:'
 assert.equal(run("themeInkFrom({theme:'closure',indexColor:'#ffffff',textColor:'#000000'}).phosphor"),undefined);
 assert.deepEqual(JSON.parse(run("JSON.stringify(themeInkFrom(JSON.parse(JSON.stringify(settings))))")),stored.themeInk);
 console.log('PASS: independent skin palettes switch, persist, reset, migrate and restore from personal forms without cross-skin leakage.');
+
+// Mapping uses only the curated precision faces, including all skin defaults.
+run("settings.last='type';settings.mappingFont='skin';renderSettings();selectFont('mapping')");
+const mappingChoices=cards('dialogBody','font-option').map(c=>descendants(c).find(e=>e.className==='font-name').textContent);
+assert.deepEqual(mappingChoices,['Skin default','Veil Index','ISO Optical / HYAL','FIELD.INDEX']);run('close()');
+run("settings.titleFont='skin';settings.artistFont='skin';settings.headingFont='skin';settings.mappingFont='skin';settings.theme='tube';persist()");
+assert.equal(run("roleFont('title')"),'field');assert.equal(run("roleFont('artist')"),'field');assert.equal(run("roleFont('heading')"),'index');assert.equal(run("roleFont('mapping')"),'index');
+for(const t of Object.keys(run('themeSpecs'))){
+ run("settings.theme="+JSON.stringify(t)+";settings.mappingFont='vellum';persist()");
+ assert.equal(run('settings.mappingFont'),'skin');assert(run("mappingFonts.has(roleFont('mapping'))"));
+}
+run("settings.last='layout';renderSettings()");assert.equal(cards('settingsPane','theme-card').length,7);
+run("settings.last='look';renderSettings()");assert.equal(cards('settingsPane','theme-card').length,0);assert.equal(cards('settingsPane','visual-library').length,1);assert.equal(cards('settingsPane','range-row').length,3);
+console.log('PASS: mapping precision-font whitelist, saved override recovery, Tube Label defaults and skin picker only in Layout.');
