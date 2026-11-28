@@ -236,7 +236,7 @@ public class FloatingPlayerService extends Service {
             title.setText(t==null?"untitled":t.toString());artist.setText(a==null?"":a.toString());
         }else{title.setText("veilradio.");artist.setText("local player");}
         play.setText(player.isPlaying()?"Ⅱ":"▶");
-        if(repeatSignal!=null){boolean on=player.getRepeatMode()==Player.REPEAT_MODE_ONE;repeatSignal.setText(on?"●":"○");repeatSignal.setContentDescription(on?"Repeat on":"Repeat off");if(on)repeatSignal.setShadowLayer(dp(5),0,0,accent);else repeatSignal.clearShadowLayer();}
+        if(repeatSignal!=null){boolean on=player.getRepeatMode()==Player.REPEAT_MODE_ONE;repeatSignal.setText(on?"●":"○");repeatSignal.setContentDescription(on?"Repeat on":"Repeat off");if(on)repeatSignal.setShadowLayer(dp(5),0,0,accent);else repeatSignal.setShadowLayer(0,0,0,Color.TRANSPARENT);}
         if(elapsed!=null){long sec=Math.max(0,player.getCurrentPosition()/1000);elapsed.setText(String.format(java.util.Locale.ROOT,"%02d:%02d",sec/60,sec%60));}
         if(trace!=null)trace.invalidate();
     }
